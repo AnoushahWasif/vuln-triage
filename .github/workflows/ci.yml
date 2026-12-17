@@ -34,7 +34,7 @@ jobs:
         run: uv run pytest
       - name: pip-audit
         run: |
-          uv export --frozen --no-hashes --format requirements-txt > /tmp/requirements.txt
+          uv export --frozen --no-hashes --no-emit-project --format requirements-txt > /tmp/requirements.txt
           uv run pip-audit --strict -r /tmp/requirements.txt
 
   secrets:
