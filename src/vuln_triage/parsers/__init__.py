@@ -6,12 +6,19 @@ vulnerability nobody sees (ARCHITECTURE, Tampering row).
 """
 
 import json
+import operator
 import re
 from dataclasses import dataclass, field
+from itertools import accumulate
 from typing import Any
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_PACKAGES = 10_000
+# Real lockfiles and SBOMs stay under about 10 levels. The cap is checked before parsing, so the
+# tree walkers can never hit Python's recursion limit on a hostile file.
+MAX_DEPTH = 64
+_NOT_BRACKETS = re.compile(r"[^\[\]{}]+")
+_OPEN_2_CLOSE_0 = bytes.maketrans(b"[{]}", b"\x02\x02\x00\x00")
 
 
 class ParseError(ValueError):
@@ -50,14 +57,30 @@ def decode(data: bytes) -> str:
         raise ParseError("File is not UTF-8 text") from None
 
 
+def _depth(text: str) -> int:
+    # Every step runs in C, so this costs about as much as json.loads. Dropping escaped pairs first
+    # means each remaining quote opens or closes a string, so every second piece is outside one.
+    outside = "".join(text.replace("\\\\", "").replace('\\"', "").split('"')[::2])
+    steps = _NOT_BRACKETS.sub("", outside).encode().translate(_OPEN_2_CLOSE_0)
+    # After n brackets with k openers the depth is k - (n - k): the running sum of 2s, minus n.
+    return max(map(operator.sub, accumulate(steps), range(1, len(steps) + 1)), default=0)
+
+
 def load_json(data: bytes) -> Any:
     text = decode(data)
+    if _depth(text) > MAX_DEPTH:
+        raise ParseError(f"JSON is nested more than {MAX_DEPTH} levels deep")
     try:
         return json.loads(text)
-    except RecursionError:
-        raise ParseError("JSON is nested too deeply") from None
     except json.JSONDecodeError as e:
         raise ParseError(f"Not valid JSON (line {e.lineno})") from None
+
+
+def load_sbom_json(data: bytes, sbom_format: str) -> Any:
+    """load_json, with a clear message for the XML form of an SBOM (refused, ARCHITECTURE decision 5)."""
+    if data.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"<"):
+        raise ParseError(f"{sbom_format} XML is not supported, only JSON")
+    return load_json(data)
 
 
 def pypi_name(name: str) -> str:
