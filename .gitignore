@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+*.egg-info/
+build/
+dist/
+
+# Tooling
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Frontend
+node_modules/
+web/dist/
+
+# Local state: the lookup cache and uploaded files never go in git
+data/
+*.sqlite3
+
+# Local env
+.env
+.DS_Store
+.vscode/
+.idea/
