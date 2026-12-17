@@ -98,7 +98,7 @@ def test_v1_odd_entries_are_ignored() -> None:
         (b"[1, 2]", "no lockfileVersion"),
         (b'{"name": "x"}', "no lockfileVersion"),
         (b'{"lockfileVersion": 3}', "lists no packages"),
-        (b"[" * 100_000 + b"]" * 100_000, "nested too deeply"),
+        (b"[" * 100_000 + b"]" * 100_000, "nested more than 64 levels"),
     ],
 )
 def test_files_that_are_not_lockfiles_are_refused(data: bytes, message: str) -> None:
