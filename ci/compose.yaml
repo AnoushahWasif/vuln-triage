@@ -1,0 +1,28 @@
+# The scanners CI runs, each pinned by digest, in a compose file so Dependabot keeps them current.
+#   docker compose -f ci/compose.yaml run --rm <scanner>
+name: scanners
+
+services:
+  gitleaks:
+    image: ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f
+    volumes: ["..:/repo:ro"]
+    environment:
+      # The checkout belongs to the runner's user, not the container's; without this git refuses to read it.
+      GIT_CONFIG_COUNT: "1"
+      GIT_CONFIG_KEY_0: safe.directory
+      GIT_CONFIG_VALUE_0: /repo
+    # Every commit on every branch: a secret deleted later is still in history.
+    command: ["git", "/repo", "--log-opts=--all", "--redact", "--verbose", "--exit-code", "1"]
+
+  semgrep:
+    image: semgrep/semgrep:1.189.0@sha256:2408c330d17e5454690bb878ecbe48161ca20dca131c763128f0dc4b01e27d40
+    volumes: ["..:/src:ro"]
+    working_dir: /src
+    command: ["semgrep", "scan", "--config=p/python", "--config=p/owasp-top-ten", "--config=p/secrets",
+              "--error", "--metrics=off", "--disable-version-check"]
+
+  actionlint:
+    image: rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
+    volumes: ["..:/repo:ro"]
+    working_dir: /repo
+    command: ["-color"]
