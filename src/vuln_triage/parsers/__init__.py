@@ -76,6 +76,13 @@ def load_json(data: bytes) -> Any:
         raise ParseError(f"Not valid JSON (line {e.lineno})") from None
 
 
+def load_sbom_json(data: bytes, sbom_format: str) -> Any:
+    """load_json, with a clear message for the XML form of an SBOM (refused, ARCHITECTURE decision 5)."""
+    if data.lstrip(b"\xef\xbb\xbf \t\r\n").startswith(b"<"):
+        raise ParseError(f"{sbom_format} XML is not supported, only JSON")
+    return load_json(data)
+
+
 def pypi_name(name: str) -> str:
     """PEP 503 normal form, which is what OSV matches on."""
     return re.sub(r"[-_.]+", "-", name).lower()
