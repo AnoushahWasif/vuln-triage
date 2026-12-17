@@ -110,6 +110,8 @@ A failed check, an Ollama timeout or Ollama not running gives a template note bu
 | 7 | SQLite cache with per-source fetch time, `--offline` mode | Repeat scans are fast, CI can run from a restored cache, and stale data is shown as stale |
 | 8 | Uploads processed in memory and dropped | Nothing to leak later; no storage to secure |
 | 9 | No hosting on day one; Docker Compose for local use | Free; an AWS deploy would come later only with her approval |
+| 10 | PyPI and npm only for now; Go and Maven maybe later | Two ecosystems cover the lockfile formats above and keep the parsers small; the parser interface leaves room for more |
+| 11 | `qwen2.5-coder:7b` for the notes | Already installed, so no extra download; the output check and template fallback cover a weak note, and day 12 measures how often it passes |
 
 ## Threat model (STRIDE)
 
@@ -142,8 +144,3 @@ A failed check, an Ollama timeout or Ollama not running gives a template note bu
 | 10 | React page: upload, ranked table, detail view |
 | 11 | GitHub Action, Docker Compose |
 | 12 | Evaluation on real lockfiles from public projects (how many findings, how many on KEV, how the order compares with severity-only, how often the LLM note passes the check), README with results and limitations |
-
-## Open questions for her
-
-- Ecosystems: PyPI and npm first. Add Go (`go.sum`) or Maven later?
-- Model: `qwen2.5-coder:7b` is already installed. A general model might write better plain English; that would be one more download onto D:.
