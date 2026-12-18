@@ -232,7 +232,7 @@ def test_first_down_with_nothing_cached(cache: Cache, sources: FakeSources) -> N
     # KEV doesn't depend on FIRST.
     assert result.signals[LOG4SHELL.id].kev is not None
     (warning,) = result.warnings
-    assert warning.startswith("FIRST answered 503")
+    assert warning.startswith("FIRST answered 503 for /data/v1/epss, 4 attempts")
     assert warning.endswith("Using cached EPSS scores where there are some.")
 
 

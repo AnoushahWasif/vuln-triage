@@ -62,7 +62,7 @@ class JsonHttp:
     def post(self, path: str, body: Any) -> Any:
         result = self._request("POST", path, body)
         if result is None:
-            raise SourceError(f"{self._name} said {path} doesn't exist (404)")
+            raise SourceError(f"{self._name} said {_shown(path)} doesn't exist (404)")
         return result
 
     def _request(self, method: str, path: str, body: Any) -> Any | None:
@@ -77,7 +77,7 @@ class JsonHttp:
                     if status == 404:
                         return None
                     if status not in RETRY_STATUS:
-                        raise SourceError(f"{self._name} answered {status} for {path}")
+                        raise SourceError(f"{self._name} answered {status} for {_shown(path)}")
                     problem = f"answered {status}"
                     wait = max(wait, _retry_after(response.headers.get("Retry-After"), policy.max_wait))
             except httpx.TimeoutException:
@@ -86,7 +86,7 @@ class JsonHttp:
                 problem = "couldn't be reached"
             if attempt < policy.attempts:
                 self._sleep(wait)
-        raise SourceError(f"{self._name} {problem} for {path}, {policy.attempts} attempts")
+        raise SourceError(f"{self._name} {problem} for {_shown(path)}, {policy.attempts} attempts")
 
     def _read(self, response: httpx.Response) -> bytes:
         limit = self._policy.max_bytes
@@ -114,6 +114,11 @@ class JsonHttp:
         except ValueError:
             # JSONDecodeError, and Python's limit on very long integers
             raise SourceError(f"{self._name} sent a body that isn't valid JSON") from None
+
+
+def _shown(path: str) -> str:
+    """The path without its query: an EPSS query string holds up to 100 CVE ids."""
+    return path.split("?", 1)[0]
 
 
 def _retry_after(value: str | None, cap: float) -> float:
