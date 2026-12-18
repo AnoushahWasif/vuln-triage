@@ -200,3 +200,16 @@ def test_redirects_are_not_followed() -> None:
 def test_retry_after_date_without_a_zone_is_zero() -> None:
     # RFC 2822 "-0000" means the zone is unknown, so the wait can't be worked out
     assert _retry_after("Fri, 18 Dec 2026 10:00:00 -0000", 30.0) == 0.0
+
+
+@pytest.mark.parametrize("status", [503, 403])
+def test_error_messages_leave_out_the_query(status: int) -> None:
+    http = JsonHttp(
+        httpx.Client(base_url="https://example.org", transport=httpx.MockTransport(lambda _: httpx.Response(status))),
+        "Example",
+        sleep=lambda _: None,
+    )
+    with pytest.raises(SourceError) as error:
+        http.get("/data?cve=CVE-2021-44228,CVE-2024-4577")
+    assert "/data" in str(error.value)
+    assert "CVE" not in str(error.value)

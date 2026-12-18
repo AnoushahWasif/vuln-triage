@@ -125,7 +125,7 @@ A failed check, an Ollama timeout or Ollama not running gives a template note bu
 | Information disclosure | The cache file lists every package and version looked up, so it says what a project depends on | Kept in the git-ignored `data/` folder; README says to treat it like the lockfile it came from |
 | Information disclosure | Error pages leak paths or stack traces | Fixed error messages; tests check no internals in responses |
 | Denial of service | A huge file, a deeply nested JSON, or a lockfile with 100,000 packages | Upload size limit (5 MB), package count limit, JSON depth limit, timeouts on every outbound call |
-| Denial of service | OSV or FIRST is down | Cached data used and marked stale; a clear error if there's no cache |
+| Denial of service | OSV, FIRST or CISA is down | Cached data used and marked stale; a clear error if there's no cache. With no KEV list at all, the result says KEV wasn't checked, so a missing KEV entry reads as unknown, not as safe |
 | Elevation of privilege | LLM output rendered as HTML runs script in the page | Rendered as text only; strict CSP with no inline script |
 | Elevation of privilege | The GitHub Action's token used for more than uploading SARIF | Action asks for `security-events: write` and `contents: read` only |
 
