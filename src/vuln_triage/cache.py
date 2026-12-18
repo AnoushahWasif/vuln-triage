@@ -23,7 +23,7 @@ SCHEMA_VERSION = 2
 DEFAULT_PATH = Path("data/cache.sqlite3")
 
 _SCHEMA = """
-CREATE TABLE osv_query (
+CREATE TABLE IF NOT EXISTS osv_query (
     ecosystem TEXT NOT NULL,
     name TEXT NOT NULL,
     version TEXT NOT NULL,
@@ -31,7 +31,7 @@ CREATE TABLE osv_query (
     fetched_at TEXT NOT NULL,
     PRIMARY KEY (ecosystem, name, version)
 );
-CREATE TABLE osv_vuln (
+CREATE TABLE IF NOT EXISTS osv_vuln (
     id TEXT PRIMARY KEY,
     modified TEXT NOT NULL,
     record TEXT NOT NULL,
@@ -41,7 +41,7 @@ CREATE TABLE osv_vuln (
 
 # Added in version 2. A version 1 file gets these tables and keeps its OSV data.
 _SCHEMA_2 = """
-CREATE TABLE epss (
+CREATE TABLE IF NOT EXISTS epss (
     cve TEXT PRIMARY KEY,
     -- All three NULL: FIRST was asked and had no score. That is an answer, unlike a missing row.
     epss REAL,
@@ -49,7 +49,7 @@ CREATE TABLE epss (
     date TEXT,
     fetched_at TEXT NOT NULL
 );
-CREATE TABLE kev (
+CREATE TABLE IF NOT EXISTS kev (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     catalog TEXT NOT NULL,
     fetched_at TEXT NOT NULL
@@ -101,7 +101,8 @@ class Cache:
             raise CacheError(
                 "The cache file was made by another version or another program. Delete it to start a new one."
             )
-        # executescript commits first, so the tables and the version number go in one script.
+        # executescript commits first, so the tables and the version number go in one script. IF NOT
+        # EXISTS covers two processes that both saw the old version and both upgrade.
         self._db.executescript(f"BEGIN; {script} PRAGMA user_version = {SCHEMA_VERSION}; COMMIT;")
 
     def __enter__(self) -> Self:

@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from vuln_triage.cache import DEFAULT_PATH, SCHEMA_VERSION, Cache, CacheError, DamagedEntryError
+from vuln_triage.cache import _SCHEMA, _SCHEMA_2, DEFAULT_PATH, SCHEMA_VERSION, Cache, CacheError, DamagedEntryError
 from vuln_triage.parsers import Package
 from vuln_triage.sources.epss import Score
 from vuln_triage.sources.kev import Catalog, Entry
@@ -58,6 +58,14 @@ def test_version_1_cache_is_upgraded_and_keeps_its_data(tmp_path: Path) -> None:
     assert tables(path) == (2, {"osv_query", "osv_vuln", "epss", "kev"})
     # Opening it again doesn't try to upgrade twice.
     Cache(path).close()
+
+
+def test_schema_scripts_can_run_twice(tmp_path: Path) -> None:
+    # Two processes can both see an old or empty file and both run the upgrade.
+    db = sqlite3.connect(tmp_path / "c.sqlite3")
+    for _ in range(2):
+        db.executescript(_SCHEMA + _SCHEMA_2)
+    db.close()
 
 
 def test_version_1_number_with_other_tables_is_refused(tmp_path: Path) -> None:
