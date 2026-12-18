@@ -16,6 +16,7 @@ from vuln_triage.parsers import Package
 from vuln_triage.sources.osv import ID, Ref
 
 SCHEMA_VERSION = 1
+DEFAULT_PATH = Path("data/cache.sqlite3")
 
 _SCHEMA = """
 CREATE TABLE osv_query (
@@ -52,6 +53,7 @@ class Cached[T]:
 class Cache:
     def __init__(self, path: Path | str, now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
         self._now = now
+        Path(path).parent.mkdir(parents=True, exist_ok=True)
         self._db = sqlite3.connect(path, timeout=5.0)
         try:
             self._prepare()

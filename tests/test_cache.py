@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from vuln_triage.cache import SCHEMA_VERSION, Cache, CacheError, DamagedEntryError
+from vuln_triage.cache import DEFAULT_PATH, SCHEMA_VERSION, Cache, CacheError, DamagedEntryError
 from vuln_triage.parsers import Package
 from vuln_triage.sources.osv import Ref
 
@@ -171,3 +171,15 @@ def test_package_names_are_bound_not_spliced(tmp_path: Path) -> None:
         cache.put_vuln(REF, {"id": REF.id})
         assert cache.get_query(sneaky) is not None
         assert cache.get_vuln(REF) is not None
+
+
+def test_missing_folders_are_created(tmp_path: Path) -> None:
+    path = tmp_path / "data" / "nested" / "cache.sqlite3"
+    Cache(path).close()
+    assert path.is_file()
+
+
+def test_default_path_is_in_a_git_ignored_folder() -> None:
+    ignored = (Path(__file__).parents[1] / ".gitignore").read_text(encoding="utf-8").splitlines()
+    assert not DEFAULT_PATH.is_absolute()
+    assert f"/{DEFAULT_PATH.parts[0]}/" in ignored
