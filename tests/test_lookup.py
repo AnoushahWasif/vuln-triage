@@ -122,8 +122,8 @@ def test_after_a_day_the_list_is_asked_again_but_unchanged_records_are_reused(
     result = lookup([JINJA2], cache, osv.client())
     assert osv.calls == Counter({"query": 1})
     assert ids(result, JINJA2) == [JINJA_ID, PYSEC_ID]
-    # the list is new, the records are the copies from T0
-    assert result.oldest == T0
+    # the records are copies from T0, but their modified times match the new list, so they're current
+    assert result.oldest == T0 + TTL
 
 
 def test_a_record_whose_modified_time_changed_is_fetched_again(cache: Cache, osv: FakeOsv, clock: Clock) -> None:

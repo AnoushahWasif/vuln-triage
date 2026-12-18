@@ -32,7 +32,9 @@ class Lookup:
     unreadable: list[Unreadable] = field(default_factory=list)
     not_fetched: list[Package] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
-    oldest: datetime | None = None  # fetch time of the oldest data used
+    # Fetch time of the oldest package list used. Records don't count: a record is only taken
+    # from the cache when its modified time matches the list, so it's as current as the list.
+    oldest: datetime | None = None
 
     def used(self, when: datetime) -> None:
         if self.oldest is None or when < self.oldest:
@@ -125,7 +127,6 @@ def _record(ref: Ref, cache: Cache, osv: Osv | None, result: Lookup, now: dateti
             return "its cache entry is damaged"
     if cached is not None:
         data = cached.value
-        result.used(cached.fetched_at)
     elif osv is None:
         return "not in the cache"
     else:
