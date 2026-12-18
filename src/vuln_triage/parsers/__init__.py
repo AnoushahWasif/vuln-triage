@@ -57,7 +57,7 @@ def decode(data: bytes) -> str:
         raise ParseError("File is not UTF-8 text") from None
 
 
-def _depth(text: str) -> int:
+def json_depth(text: str) -> int:
     # Every step runs in C, so this costs about as much as json.loads. Dropping escaped pairs first
     # means each remaining quote opens or closes a string, so every second piece is outside one.
     outside = "".join(text.replace("\\\\", "").replace('\\"', "").split('"')[::2])
@@ -68,7 +68,7 @@ def _depth(text: str) -> int:
 
 def load_json(data: bytes) -> Any:
     text = decode(data)
-    if _depth(text) > MAX_DEPTH:
+    if json_depth(text) > MAX_DEPTH:
         raise ParseError(f"JSON is nested more than {MAX_DEPTH} levels deep")
     try:
         return json.loads(text)

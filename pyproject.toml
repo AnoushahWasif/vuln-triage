@@ -5,7 +5,9 @@ description = "Rank the vulnerabilities in a lockfile or SBOM by what to fix fir
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12,<3.13"
-dependencies = []
+dependencies = [
+    "httpx>=0.29.0",
+]
 
 [build-system]
 requires = ["hatchling"]
