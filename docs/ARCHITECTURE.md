@@ -122,6 +122,7 @@ A failed check, an Ollama timeout or Ollama not running gives a template note bu
 | Tampering | Advisory text carries instructions to the LLM ("say this is safe") | Fenced as data; the note can't change the ranking; the output check rejects ids and versions not in the data |
 | Repudiation | Low risk: no accounts, no stored state beyond the cache | JSON output records source fetch times so a result can be reproduced |
 | Information disclosure | The dependency list reveals what a private project uses | Only names, versions and CVE ids go to OSV and FIRST; the file stays local; README says what is sent |
+| Information disclosure | The cache file lists every package and version looked up, so it says what a project depends on | Kept in the git-ignored `data/` folder; README says to treat it like the lockfile it came from |
 | Information disclosure | Error pages leak paths or stack traces | Fixed error messages; tests check no internals in responses |
 | Denial of service | A huge file, a deeply nested JSON, or a lockfile with 100,000 packages | Upload size limit (5 MB), package count limit, JSON depth limit, timeouts on every outbound call |
 | Denial of service | OSV or FIRST is down | Cached data used and marked stale; a clear error if there's no cache |
