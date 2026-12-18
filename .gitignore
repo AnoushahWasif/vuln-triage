@@ -18,7 +18,7 @@ node_modules/
 web/dist/
 
 # Local state: the lookup cache and uploaded files never go in git
-data/
+/data/
 *.sqlite3
 
 # Local env
