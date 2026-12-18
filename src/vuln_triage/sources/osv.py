@@ -101,7 +101,8 @@ class Osv:
                 results = self._batch(chunk)
                 for (package, _), result in zip(chunk, results, strict=True):
                     refs, token = _parse_result(result)
-                    found[package].extend(refs)
+                    # The same id can come back twice, for example on two pages.
+                    found[package].extend(r for r in refs if r not in found[package])
                     if token is not None:
                         next_round.append((package, token))
             pending = next_round

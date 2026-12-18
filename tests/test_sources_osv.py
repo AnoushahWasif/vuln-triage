@@ -343,3 +343,15 @@ def test_bad_records(changes: dict[str, Any], message: str) -> None:
 
 def test_ref_is_hashable_for_cache_keys() -> None:
     assert {Ref("GHSA-a", "t"), Ref("GHSA-a", "t")} == {Ref("GHSA-a", "t")}
+
+
+def test_an_id_repeated_across_pages_is_kept_once() -> None:
+    entry = {"id": "GHSA-aaaa-aaaa-aaaa", "modified": "2026-01-01T00:00:00Z"}
+    answers = iter(
+        [
+            {"results": [{"vulns": [entry], "next_page_token": "t1"}]},
+            {"results": [{"vulns": [entry, {"id": "GHSA-bbbb-bbbb-bbbb", "modified": "2026-01-01T00:00:00Z"}]}]},
+        ]
+    )
+    found = client(lambda _: httpx.Response(200, json=next(answers))).query([JINJA2])
+    assert [r.id for r in found[JINJA2]] == ["GHSA-aaaa-aaaa-aaaa", "GHSA-bbbb-bbbb-bbbb"]
