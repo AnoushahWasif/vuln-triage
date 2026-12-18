@@ -13,6 +13,7 @@ from typing import Any
 from urllib.parse import quote
 
 from vuln_triage.parsers import Package, pypi_name
+from vuln_triage.sources import one_line
 from vuln_triage.sources.http import JsonHttp, SourceError
 
 API = "https://api.osv.dev"
@@ -29,7 +30,6 @@ SEVERITIES = ("LOW", "MODERATE", "HIGH", "CRITICAL")
 # which release fixes it.
 VERSION_RANGES = ("ECOSYSTEM", "SEMVER")
 EVENTS = ("introduced", "fixed", "last_affected", "limit")
-_CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f]+")
 
 
 @dataclass(frozen=True)
@@ -193,13 +193,10 @@ def _list(data: dict[str, Any], key: str) -> list[Any]:
 
 
 def _summary(data: dict[str, Any]) -> str:
-    # Advisory text is written by third parties: control characters (terminal escapes) go, and it's
-    # kept short. It's still untrusted text wherever it's shown or sent.
     for key in ("summary", "details"):
         value = data.get(key)
         if isinstance(value, str) and value.strip():
-            line = _CONTROL.sub(" ", value.strip().splitlines()[0]).strip()
-            return line if len(line) <= MAX_SUMMARY else line[: MAX_SUMMARY - 1] + "…"
+            return one_line(value, MAX_SUMMARY)
     return ""
 
 
