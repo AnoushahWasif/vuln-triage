@@ -5,12 +5,18 @@ import json
 import math
 import os
 import sys
+from collections import Counter
 from collections.abc import Mapping, Sequence
 from contextlib import ExitStack
+from dataclasses import replace
 from pathlib import Path
 from typing import TextIO
 
+import httpx
+
 from vuln_triage.cache import Cache, CacheError
+from vuln_triage.explain import DEFAULT_MODEL, DEFAULT_URL, Ollama, explain
+from vuln_triage.explain import new_client as new_ollama_client
 from vuln_triage.output import count, printable, table, to_json
 from vuln_triage.parsers import MAX_BYTES, ParseError
 from vuln_triage.rank import Finding, Tier
@@ -69,6 +75,18 @@ def parser() -> argparse.ArgumentParser:
     scan_.add_argument(
         "--fail-on-epss", type=fraction, metavar="P", help="exit 1 if any finding has an EPSS score of P or more"
     )
+    scan_.add_argument(
+        "--notes",
+        choices=["template", "ollama", "off"],
+        default="template",
+        help="a short note per finding in JSON and SARIF: built from the advisory fields (default), "
+        "written by a local Ollama model and checked (slow: about 30 s a note on a laptop CPU, "
+        "first 50 findings only), or none",
+    )
+    scan_.add_argument("--ollama-model", default=DEFAULT_MODEL, metavar="NAME", help=f"default {DEFAULT_MODEL}")
+    scan_.add_argument(
+        "--ollama-url", default=DEFAULT_URL, metavar="URL", help=f"on this machine only; default {DEFAULT_URL}"
+    )
     return root
 
 
@@ -97,7 +115,10 @@ def _scan(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
         raise _UsageError("reading stdin needs --input-format, since there's no file name to go by")
     if args.output is not None and name != "-" and args.output.resolve() == Path(name).resolve():
         raise _UsageError("--output is the file being scanned; the report would replace it")
+    ollama_client = _ollama_client(args)
     report = _run(name, _read(name), args)
+    if args.notes != "off":
+        report = _with_notes(report, args, ollama_client, err)
     text = _render(report, args.format)
     if args.output is None:
         _write(out, text)
@@ -146,6 +167,33 @@ def _run(name: str, data: bytes, args: argparse.Namespace) -> Report:
         raise _UsageError(str(e)) from None
     except OSError as e:
         raise _UsageError(f"can't use the cache at {cache_path}: {e.strerror or e}") from None
+
+
+def _ollama_client(args: argparse.Namespace) -> httpx.Client | None:
+    """Checked before the scan, so a bad --ollama-url fails fast instead of after the lookups."""
+    if args.notes != "ollama":
+        return None
+    try:
+        return new_ollama_client(args.ollama_url)
+    except ValueError as e:
+        raise _UsageError(f"--ollama-url: {e}") from None
+
+
+def _with_notes(report: Report, args: argparse.Namespace, client: httpx.Client | None, err: TextIO) -> Report:
+    if client is None:
+        return replace(report, notes=tuple(explain(report.ranking.findings, None)))
+    with client:
+        notes = explain(report.ranking.findings, Ollama(client, args.ollama_model))
+    if notes:
+        reasons = Counter(n.rejected for n in notes if n.source == "template")
+        from_model = len(notes) - sum(reasons.values())
+        text = f"{count(from_model, 'note')} of {len(notes)} from {printable(args.ollama_model, 60)}"
+        if reasons:
+            text += "; the rest use the template: " + "; ".join(
+                f"{printable(str(r), 120)} ({n})" for r, n in reasons.most_common(3)
+            )
+        print(f"vuln-triage: {text}", file=err)
+    return replace(report, notes=tuple(notes))
 
 
 def _render(report: Report, format_: str) -> str:

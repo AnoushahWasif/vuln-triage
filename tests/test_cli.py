@@ -385,3 +385,81 @@ def test_python_dash_m(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFi
 def test_console_script_is_installed() -> None:
     (script,) = entry_points(group="console_scripts", name="vuln-triage")
     assert script.value == "vuln_triage.cli:main"
+
+
+def fake_ollama(monkeypatch: pytest.MonkeyPatch, answer: str | None) -> list[httpx.Request]:
+    """Ollama answering every question with this text, or not running when answer is None."""
+    calls: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        calls.append(request)
+        if answer is None:
+            raise httpx.ConnectError("refused")
+        return httpx.Response(200, json={"message": {"role": "assistant", "content": answer}})
+
+    monkeypatch.setattr(
+        cli, "new_ollama_client", lambda url: httpx.Client(base_url=url, transport=httpx.MockTransport(handler))
+    )
+    return calls
+
+
+def test_json_has_a_template_note_per_finding_by_default(run: Run) -> None:
+    code, out, _ = run(run.file(REQUIREMENTS), "--format", "json")
+    notes = [f["note"] for f in json.loads(out)["findings"]]
+    assert code == OK
+    assert len(notes) == 4
+    assert all(n["source"] == "template" and n["rejected"] is None for n in notes)
+    assert notes[0]["text"].startswith("kev-demo 1.0.0 has GHSA-kevd-emo0-0001 (CVE-2021-44228)")
+
+
+def test_notes_off(run: Run) -> None:
+    _, out, _ = run(run.file(REQUIREMENTS), "--format", "json", "--notes", "off")
+    assert [f["note"] for f in json.loads(out)["findings"]] == [None] * 4
+
+
+def test_ollama_notes_are_used_and_counted(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = fake_ollama(monkeypatch, "Upgrade this package soon.")
+    code, out, err = run(run.file(REQUIREMENTS), "--format", "json", "--notes", "ollama", "--ollama-model", "tiny")
+    notes = [f["note"] for f in json.loads(out)["findings"]]
+    assert code == OK
+    assert len(calls) == 4
+    assert json.loads(calls[0].content)["model"] == "tiny"
+    assert notes[0] == {"text": "Upgrade this package soon.", "source": "model", "rejected": None}
+    assert "vuln-triage: 4 notes of 4 from tiny\n" in err
+
+
+def test_ollama_not_running_falls_back_and_says_why(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = fake_ollama(monkeypatch, None)
+    code, out, err = run(run.file(REQUIREMENTS), "--format", "json", "--notes", "ollama")
+    notes = [f["note"] for f in json.loads(out)["findings"]]
+    assert code == OK
+    assert len(calls) == 1
+    assert {n["source"] for n in notes} == {"template"}
+    assert "0 notes of 4 from qwen2.5-coder:7b; the rest use the template: Ollama isn't running (4)" in err
+
+
+def test_rejected_model_notes_are_counted_by_reason(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_ollama(monkeypatch, "See https://example.org")
+    _, _, err = run(run.file(REQUIREMENTS), "--notes", "ollama")
+    assert "0 notes of 4 from qwen2.5-coder:7b; the rest use the template: contains a link (4)" in err
+
+
+def test_ollama_with_no_findings_prints_nothing_extra(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls = fake_ollama(monkeypatch, "unused")
+    code, _, err = run(run.file(b"six==1.16.0\n"), "--notes", "ollama")
+    assert (code, calls, err) == (OK, [], "")
+
+
+def test_an_ollama_url_off_this_machine_is_refused_before_the_scan(run: Run) -> None:
+    code, out, err = run(run.file(REQUIREMENTS), "--notes", "ollama", "--ollama-url", "http://10.0.0.5:11434")
+    assert (code, out) == (USAGE, "")
+    assert err.startswith("vuln-triage: --ollama-url: Ollama must be a plain http:// address on this machine")
+    assert sum(run.world.calls.values()) == 0
+
+
+def test_sarif_results_carry_the_note(run: Run) -> None:
+    target = run.tmp / "out.sarif"
+    run(run.file(REQUIREMENTS), "--format", "sarif", "--output", target)
+    result = json.loads(target.read_text(encoding="utf-8"))["runs"][0]["results"][0]
+    assert result["properties"]["note"]["source"] == "template"
+    assert result["properties"]["note"]["text"].startswith("kev-demo 1.0.0 has GHSA-kevd-emo0-0001")
