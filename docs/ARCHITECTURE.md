@@ -112,6 +112,7 @@ A failed check, an Ollama timeout or Ollama not running gives a template note bu
 | 9 | No hosting on day one; Docker Compose for local use | Free; an AWS deploy would come later only with her approval |
 | 10 | PyPI and npm only for now; Go and Maven maybe later | Two ecosystems cover the lockfile formats above and keep the parsers small; the parser interface leaves room for more |
 | 11 | `qwen2.5-coder:7b` for the notes | Already installed, so no extra download; the output check and template fallback cover a weak note, and day 12 measures how often it passes |
+| 12 | A `--fail-on` gate exits 3, not 0, when the scan couldn't check everything the gate needs | A missing KEV list or an empty offline cache would otherwise read as "nothing found" and turn a build green; SARIF from such a scan is marked `executionSuccessful: false` for the same reason |
 
 ## Threat model (STRIDE)
 
