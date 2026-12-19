@@ -358,3 +358,9 @@ def test_damaged_kev_row(tmp_path: Path, catalog: str) -> None:
     damage(path, "INSERT INTO kev VALUES (1, ?, ?)", catalog, T0.isoformat())
     with Cache(path) as cache, pytest.raises(DamagedEntryError):
         cache.get_kev()
+
+
+def test_a_folder_where_the_cache_file_should_be(tmp_path: Path) -> None:
+    (tmp_path / "cache.sqlite3").mkdir()
+    with pytest.raises(CacheError, match="can't be opened as a cache file"):
+        Cache(tmp_path / "cache.sqlite3")

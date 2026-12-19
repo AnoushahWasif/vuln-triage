@@ -76,7 +76,11 @@ class Cache:
     def __init__(self, path: Path | str, now: Callable[[], datetime] = lambda: datetime.now(UTC)) -> None:
         self._now = now
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-        self._db = sqlite3.connect(path, timeout=5.0)
+        try:
+            self._db = sqlite3.connect(path, timeout=5.0)
+        except sqlite3.Error:
+            # A folder at that path, or a file SQLite isn't allowed to open.
+            raise CacheError(f"{path} can't be opened as a cache file.") from None
         try:
             self._prepare()
         except sqlite3.DatabaseError:
