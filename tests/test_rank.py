@@ -288,6 +288,32 @@ def test_fixes_listed_for_other_packages_in_the_record_are_ignored() -> None:
     assert finding.fixed == "4.17.21"
 
 
+def lines(vuln_id: str, cve: str, events: tuple[tuple[str, str], ...]) -> Vuln:
+    affected = (Affected("npm", "lib", events),)
+    return Vuln(vuln_id, "2026-01-01T00:00:00Z", (cve,), "", "HIGH", (), affected, False)
+
+
+def test_upgrade_skips_a_version_another_advisory_still_covers() -> None:
+    a = lines(
+        "GHSA-aaaa-aaaa-aaaa",
+        "CVE-2024-1",
+        (("introduced", "0"), ("fixed", "1.0.5"), ("introduced", "2.0.0"), ("fixed", "2.0.3")),
+    )
+    b = lines("GHSA-bbbb-bbbb-bbbb", "CVE-2024-2", (("introduced", "0"), ("fixed", "2.0.1")))
+    result = rank({LIB: [a, b]}, enrichment(a, b))
+    assert {f.id: f.fixed for f in result.findings} == {a.id: "1.0.5", b.id: "2.0.1"}
+    assert result.upgrades[0].to == "2.0.3"
+
+
+def test_no_single_version_clears_every_advisory() -> None:
+    a = lines("GHSA-aaaa-aaaa-aaaa", "CVE-2024-1", (("introduced", "0"), ("fixed", "1.0.5"), ("introduced", "1.0.6")))
+    b = lines("GHSA-bbbb-bbbb-bbbb", "CVE-2024-2", (("introduced", "0"), ("fixed", "1.0.6")))
+    (upgrade,) = rank({LIB: [a, b]}, enrichment(a, b)).upgrades
+    assert upgrade.to is None
+    assert upgrade.unfixed == ()
+    assert upgrade.problem == "no single fixed version clears every advisory; upgrade in steps or check each one"
+
+
 def test_installed_version_that_cant_be_compared() -> None:
     odd = Package("npm", "lib", "latest")
     a = vuln("GHSA-aaaa-aaaa-aaaa", "CVE-2024-1", package=odd)

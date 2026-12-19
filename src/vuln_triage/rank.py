@@ -11,7 +11,6 @@ Inside a tier: higher EPSS first, then higher severity.
 """
 
 import math
-from collections.abc import Iterable
 from dataclasses import dataclass, field, replace
 from enum import IntEnum
 
@@ -20,7 +19,7 @@ from vuln_triage.parsers import Package
 from vuln_triage.sources.epss import Score
 from vuln_triage.sources.kev import Entry
 from vuln_triage.sources.osv import Vuln
-from vuln_triage.versions import VersionError, smallest_fix, sort_key
+from vuln_triage.versions import VersionError, first_clear, sort_key
 
 LIKELY_PERCENTILE = 0.90
 SEVERITY_RANK = {"LOW": 1, "MODERATE": 2, "HIGH": 3, "CRITICAL": 4}
@@ -81,19 +80,16 @@ def rank(vulns: dict[Package, list[Vuln]], enrichment: Enrichment) -> Ranking:
             problem = None
         except VersionError:
             problem = f"version {package.version!r} can't be compared, so no upgrade is suggested"
-        findings = [_finding(package, group, enrichment, problem is None) for group in _copies(current)]
+        groups = _copies(current)
+        findings = [_finding(package, group, enrichment, problem is None) for group in groups]
         if not findings:
             continue
         result.findings.extend(findings)
-        fixes = [f.fixed for f in findings if f.fixed is not None]
-        result.upgrades.append(
-            Upgrade(
-                package,
-                _latest(package.ecosystem, fixes),
-                tuple(f.id for f in findings if f.fixed is None),
-                problem,
-            )
-        )
+        fixable = [_ranges(package, g) for g, f in zip(groups, findings, strict=True) if f.fixed is not None]
+        to = _fix(package, [r for ranges in fixable for r in ranges]) if fixable else None
+        if fixable and to is None:
+            problem = "no single fixed version clears every advisory; upgrade in steps or check each one"
+        result.upgrades.append(Upgrade(package, to, tuple(f.id for f in findings if f.fixed is None), problem))
     result.findings.sort(key=_order)
     first: dict[Package, int] = {}
     for position, finding in enumerate(result.findings):
@@ -133,7 +129,7 @@ def _finding(package: Package, records: list[Vuln], enrichment: Enrichment, comp
         severity=severity,
         epss=epss,
         kev=kev,
-        fixed=_fix(package, records) if comparable else None,
+        fixed=_fix(package, _ranges(package, records)) if comparable else None,
         tier=Tier.POSSIBLE,
         reasons=(),
     )
@@ -147,19 +143,13 @@ def _shown_first(record: Vuln) -> tuple[int, str]:
     return {"GHSA": 0, "PYSEC": 1}.get(prefix, 2), record.id
 
 
-def _fix(package: Package, records: list[Vuln]) -> str | None:
-    """Copies can disagree; the latest of their fixes clears all of them."""
-    fixes = []
-    for record in records:
-        fixed = [v for affected in record.affecting(package) for v in affected.fixed]
-        fix = smallest_fix(package.ecosystem, package.version, fixed)
-        if fix is not None:
-            fixes.append(fix)
-    return _latest(package.ecosystem, fixes)
+def _ranges(package: Package, records: list[Vuln]) -> list[tuple[tuple[str, str], ...]]:
+    return [affected.events for record in records for affected in record.affecting(package)]
 
 
-def _latest(ecosystem: str, versions: Iterable[str]) -> str | None:
-    return max(versions, key=lambda v: sort_key(ecosystem, v), default=None)
+def _fix(package: Package, ranges: list[tuple[tuple[str, str], ...]]) -> str | None:
+    """Copies can disagree, so a fix has to be clear of all their ranges."""
+    return first_clear(package.ecosystem, package.version, ranges)
 
 
 def _tier(finding: Finding, enrichment: Enrichment) -> tuple[Tier, tuple[str, ...]]:
