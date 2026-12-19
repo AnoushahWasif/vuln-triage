@@ -2,7 +2,7 @@ from itertools import pairwise
 
 import pytest
 
-from vuln_triage.versions import MAX_LENGTH, VersionError, smallest_fix, sort_key
+from vuln_triage.versions import MAX_LENGTH, VersionError, first_clear, is_affected, sort_key
 
 # The order from semver.org section 11, plus number-vs-text cases.
 SEMVER_ORDER = [
@@ -85,37 +85,88 @@ def test_unknown_ecosystem() -> None:
         sort_key("Maven", "1.0")
 
 
-# smallest_fix
+# is_affected
+
+
+def fixed_at(*versions: str) -> tuple[tuple[str, str], ...]:
+    return (("introduced", "0"), *(("fixed", v) for v in versions))
+
+
+@pytest.mark.parametrize(
+    ("version", "affected"),
+    [("0.1.0", True), ("1.0.4", True), ("1.0.5", False), ("1.9.9", False), ("2.0.0", True), ("2.0.3", False)],
+)
+def test_two_release_lines(version: str, affected: bool) -> None:
+    events = (("introduced", "0"), ("fixed", "1.0.5"), ("introduced", "2.0.0"), ("fixed", "2.0.3"))
+    assert is_affected("npm", events, version) is affected
+
+
+@pytest.mark.parametrize(("version", "affected"), [("0.9", False), ("1.0", True), ("1.9", True), ("1.9.1", False)])
+def test_last_affected_is_included_and_nothing_after(version: str, affected: bool) -> None:
+    events = (("introduced", "1.0"), ("last_affected", "1.9"))
+    assert is_affected("PyPI", events, version) is affected
+
+
+def test_events_in_any_order() -> None:
+    events = (("fixed", "2.0.3"), ("introduced", "2.0.0"), ("fixed", "1.0.5"), ("introduced", "0"))
+    assert is_affected("npm", events, "2.0.1") is True
+    assert is_affected("npm", events, "1.5.0") is False
+
+
+def test_limit_and_unreadable_events_are_ignored() -> None:
+    events = (("introduced", "0"), ("limit", "1.0.0"), ("fixed", "not-a-version"), ("fixed", "3.0.0"))
+    assert is_affected("npm", events, "2.0.0") is True
+
+
+def test_no_events_means_not_affected() -> None:
+    assert is_affected("npm", (), "1.0.0") is False
+
+
+# first_clear
 
 
 def test_smallest_fix_above_installed() -> None:
-    assert smallest_fix("npm", "4.17.15", ["4.17.21", "4.17.19", "3.0.0"]) == "4.17.19"
+    assert first_clear("npm", "4.17.15", [fixed_at("4.17.21", "4.17.19", "3.0.0")]) == "4.17.19"
 
 
-def test_smallest_fix_compares_numbers_not_text() -> None:
-    assert smallest_fix("PyPI", "2.9", ["2.11.3", "2.10.1"]) == "2.10.1"
+def test_compares_numbers_not_text() -> None:
+    assert first_clear("PyPI", "2.9", [fixed_at("2.11.3", "2.10.1")]) == "2.10.1"
 
 
 def test_fix_equal_to_installed_doesnt_count() -> None:
-    assert smallest_fix("PyPI", "2.11.3", ["2.11.3"]) is None
+    assert first_clear("PyPI", "2.11.3", [fixed_at("2.11.3")]) is None
 
 
 def test_no_fixed_versions() -> None:
-    assert smallest_fix("npm", "1.0.0", []) is None
+    assert first_clear("npm", "1.0.0", [(("introduced", "0"),)]) is None
+    assert first_clear("npm", "1.0.0", []) is None
 
 
 def test_fix_can_be_a_prerelease() -> None:
-    assert smallest_fix("npm", "1.0.0-alpha", ["1.0.0-beta", "1.0.0"]) == "1.0.0-beta"
+    assert first_clear("npm", "1.0.0-alpha", [fixed_at("1.0.0-beta", "1.0.0")]) == "1.0.0-beta"
 
 
 def test_unreadable_fixed_values_are_skipped() -> None:
-    assert smallest_fix("npm", "1.0.0", ["not-a-version", "1.2.0", "1.1"]) == "1.2.0"
+    assert first_clear("npm", "1.0.0", [fixed_at("not-a-version", "1.2.0", "1.1")]) == "1.2.0"
 
 
 def test_original_spelling_is_kept() -> None:
-    assert smallest_fix("PyPI", "1.0", ["2.0.0"]) == "2.0.0"
+    assert first_clear("PyPI", "1.0", [fixed_at("2.0.0")]) == "2.0.0"
 
 
 def test_unreadable_installed_version_is_an_error() -> None:
     with pytest.raises(VersionError):
-        smallest_fix("npm", "latest", ["1.0.0"])
+        first_clear("npm", "latest", [fixed_at("1.0.0")])
+
+
+def test_a_fix_inside_another_ranges_later_line_is_passed_over() -> None:
+    a = (("introduced", "0"), ("fixed", "1.0.5"), ("introduced", "2.0.0"), ("fixed", "2.0.3"))
+    b = fixed_at("2.0.1")
+    # The largest of each one's smallest fix would be 2.0.1, which a still covers.
+    assert first_clear("npm", "1.0.0", [a, b]) == "2.0.3"
+
+
+def test_no_version_clears_every_range() -> None:
+    a = (("introduced", "0"), ("fixed", "1.0.5"), ("introduced", "1.0.6"))
+    b = fixed_at("1.0.6")
+    assert first_clear("npm", "1.0.0", [a, b]) is None

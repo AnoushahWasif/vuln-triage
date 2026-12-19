@@ -6,7 +6,7 @@ ones, and build metadata is ignored.
 """
 
 import re
-from collections.abc import Iterable
+from collections.abc import Sequence
 from typing import Any, Protocol
 
 from packaging.version import InvalidVersion, Version
@@ -60,19 +60,57 @@ def sort_key(ecosystem: str, version: str) -> Ordered:
     raise VersionError(f"no version order for {ecosystem}")
 
 
-def smallest_fix(ecosystem: str, installed: str, fixed: Iterable[str]) -> str | None:
-    """The smallest fixed version above the installed one, or None if there is none.
+def is_affected(ecosystem: str, events: Sequence[tuple[str, str]], version: str) -> bool:
+    """Whether OSV range events (introduced, fixed, last_affected) cover this version.
 
-    A fixed value that can't be read is skipped: OSV sometimes has odd ones, and the others still
-    give a usable answer. An installed version that can't be read raises VersionError.
+    Events are applied in version order up to the version, as OSV's spec describes. "introduced 0"
+    means from the very first version. Events that can't be read are skipped; `limit` only bounds
+    git commit ranges, so it's ignored.
     """
-    current = sort_key(ecosystem, installed)
-    best: tuple[Ordered, str] | None = None
-    for version in fixed:
+    current = sort_key(ecosystem, version)
+    affected = any(kind == "introduced" and value == "0" for kind, value in events)
+    keyed: list[tuple[Ordered, str]] = []
+    for kind, value in events:
+        if kind == "limit" or (kind == "introduced" and value == "0"):
+            continue
         try:
-            key = sort_key(ecosystem, version)
+            keyed.append((sort_key(ecosystem, value), kind))
         except VersionError:
             continue
-        if key > current and (best is None or key < best[0]):
-            best = (key, version)
-    return best[1] if best is not None else None
+    keyed.sort(key=lambda event: event[0])
+    for key, kind in keyed:
+        if key > current:
+            break
+        if kind == "introduced":
+            affected = True
+        elif kind == "fixed" or key < current:
+            # A fixed version isn't affected; a last_affected one still is, but nothing after it.
+            affected = False
+    return affected
+
+
+def first_clear(ecosystem: str, installed: str, ranges: Sequence[Sequence[tuple[str, str]]]) -> str | None:
+    """The smallest fixed version above the installed one that none of the ranges covers.
+
+    Taking each advisory's own smallest fix and then the largest of those isn't enough: that
+    version can sit inside a later range of another advisory (fixed in 1.0.5, broken again from
+    2.0.0 until 2.0.3). None if no fixed version is clear of every range. An installed version that
+    can't be read raises VersionError; fixed values that can't be read are skipped.
+    """
+    current = sort_key(ecosystem, installed)
+    candidates: list[tuple[Ordered, str]] = []
+    for events in ranges:
+        for kind, value in events:
+            if kind != "fixed":
+                continue
+            try:
+                key = sort_key(ecosystem, value)
+            except VersionError:
+                continue
+            if key > current:
+                candidates.append((key, value))
+    candidates.sort(key=lambda c: c[0])
+    for _, value in candidates:
+        if not any(is_affected(ecosystem, events, value) for events in ranges):
+            return value
+    return None
