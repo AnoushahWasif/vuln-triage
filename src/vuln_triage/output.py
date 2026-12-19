@@ -85,7 +85,7 @@ def _heading(report: Report) -> str:
     mode = ", offline" if report.offline else ""
     return (
         f"{printable(report.file, 120)} ({report.input_format}{mode}): "
-        f"{_count(packages, 'package')}, {_count(findings, 'finding')}"
+        f"{count(packages, 'package')}, {count(findings, 'finding')}"
     )
 
 
@@ -123,14 +123,14 @@ def _clean_result(report: Report) -> str:
     if total == 0:
         return "No packages found to check."
     if checked == 0:
-        return f"None of the {_count(total, 'package')} could be checked, so this is not a clean result."
+        return f"None of the {count(total, 'package')} could be checked, so this is not a clean result."
     if report.lookup.unreadable:
         # OSV listed advisories for these packages; not being able to read them isn't "no vulnerabilities".
-        unread = _count(len(report.lookup.unreadable), "advisory", "advisories")
+        unread = count(len(report.lookup.unreadable), "advisory", "advisories")
         return f"Nothing could be ranked: OSV listed {unread} that couldn't be read. See Not checked."
     if checked < total:
         return f"No known vulnerabilities in the {checked} of {total} packages checked."
-    return f"No known vulnerabilities in {_count(total, 'package')}."
+    return f"No known vulnerabilities in {count(total, 'package')}."
 
 
 def _upgrade(upgrade: Upgrade, several: bool) -> str:
@@ -155,7 +155,7 @@ def _not_checked(report: Report, several: bool) -> list[str]:
     ]
     missing = report.enrichment.epss_missing
     if missing:
-        gaps.append(f"no EPSS answer for {_count(len(missing), 'CVE')}: {', '.join(missing)}")
+        gaps.append(f"no EPSS answer for {count(len(missing), 'CVE')}: {', '.join(missing)}")
     return gaps
 
 
@@ -187,7 +187,7 @@ def _epss(finding: Finding) -> str:
     return "<0.01" if finding.epss.epss < 0.01 else f"{finding.epss.epss:.2f}"
 
 
-def _count(n: int, noun: str, plural: str = "") -> str:
+def count(n: int, noun: str, plural: str = "") -> str:
     return f"{n} {noun}" if n == 1 else f"{n} {plural or noun + 's'}"
 
 
