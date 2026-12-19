@@ -1,5 +1,6 @@
 import json
 import re
+import threading
 from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, datetime
@@ -44,6 +45,7 @@ class World:
 
     def __init__(self) -> None:
         self.calls: Counter[str] = Counter()
+        self.lock = threading.Lock()
         self.records: dict[str, Any] = {
             p.stem: json.loads(p.read_text(encoding="utf-8")) for p in (DATA / "osv").glob("*-*.json")
         }
@@ -58,7 +60,9 @@ class World:
         self.feed = json.loads((DATA / "kev" / "feed.json").read_text(encoding="utf-8"))
 
     def handler(self, request: httpx.Request) -> httpx.Response:
-        self.calls[request.url.host] += 1
+        # OSV records are fetched from several threads at once.
+        with self.lock:
+            self.calls[request.url.host] += 1
         if request.url.host == "api.first.org":
             rows = [self.scores[c] for c in request.url.params["cve"].split(",") if c in self.scores]
             return httpx.Response(200, json={"status": "OK", "total": len(rows), "data": rows})
