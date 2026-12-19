@@ -290,6 +290,24 @@ def test_a_cache_folder_that_cant_be_made(run: Run, tmp_path: Path) -> None:
     assert "can't use the cache at" in err.getvalue()
 
 
+def test_output_never_replaces_the_scanned_file(run: Run, monkeypatch: pytest.MonkeyPatch) -> None:
+    path = run.file(REQUIREMENTS)
+    monkeypatch.chdir(run.tmp)
+    for target in (path, "requirements.txt", "./sub/../requirements.txt"):
+        code, _, err = run(path, "--output", target)
+        assert code == USAGE
+        assert "--output is the file being scanned" in err
+    assert path.read_bytes() == REQUIREMENTS
+    assert not run.world.calls
+
+
+def test_a_cache_path_that_is_a_folder(run: Run) -> None:
+    run.cache.mkdir(parents=True)
+    code, _, err = run(run.file(REQUIREMENTS))
+    assert code == USAGE
+    assert "can't be opened as a cache file" in err
+
+
 def test_an_output_that_cant_be_written(run: Run) -> None:
     code, _, err = run(run.file(REQUIREMENTS), "--output", run.tmp / "no-such-folder" / "out.json")
     assert code == USAGE

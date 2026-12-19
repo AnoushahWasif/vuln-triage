@@ -95,6 +95,8 @@ def _scan(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     name = str(args.file)
     if name == "-" and args.input_format is None:
         raise _UsageError("reading stdin needs --input-format, since there's no file name to go by")
+    if args.output is not None and name != "-" and args.output.resolve() == Path(name).resolve():
+        raise _UsageError("--output is the file being scanned; the report would replace it")
     report = _run(name, _read(name), args)
     text = _render(report, args.format)
     if args.output is None:
