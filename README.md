@@ -2,13 +2,61 @@
 
 Upload a lockfile or SBOM and get the vulnerabilities in it ranked by what to fix first: known exploitation (CISA KEV), exploit likelihood (EPSS), severity and whether a fixed version exists, with a plain-language note on each.
 
-Work in progress. The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Work in progress: the command line works; the LLM notes, web page and GitHub Action come next. The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Quick start
+
+Needs Python 3.12 and [uv](https://docs.astral.sh/uv/).
+
+```
+git clone https://github.com/AnoushahWasif/vuln-triage
+cd vuln-triage
+uv sync
+uv run vuln-triage scan path/to/requirements.txt
+```
+
+It reads `requirements.txt` (pinned lines only), `uv.lock`, `poetry.lock`, `package-lock.json`, and CycloneDX or SPDX JSON. The format comes from the file name, or from the JSON for an SBOM with another name; `--input-format` overrides it, and `-` reads stdin.
+
+A scan of jinja2 2.11.2, requests 2.25.0, urllib3 1.26.4 and Django 3.2.0 gives 64 findings, starting:
+
+```
+requirements.txt (requirements): 4 packages, 64 findings
+
+#   Tier      Package          Advisory             EPSS   Severity  Fix
+1   Likely    django 3.2.0     GHSA-p64x-8rxx-wf6q  0.74   critical  3.2.14
+    EPSS 0.74, top 1%; severity critical, with a fix
+    Django `Trunc()` and `Extract()` database functions vulnerable to SQL Injection
+...
+Upgrades
+  django 3.2.0 -> 5.2.19
+  jinja2 2.11.2 -> 3.1.6
+  urllib3 1.26.4 -> 2.8.0
+  requests 2.25.0 -> 2.33.0
+
+Not checked
+  line 5: flask is not pinned to one version
+```
+
+The first run took 26 s (about 100 OSV records); a repeat with `--offline` took under half a second.
+
+| Option | What it does |
+|---|---|
+| `--format table\|json\|sarif` | Table for people, JSON for scripts, SARIF 2.1.0 for GitHub code scanning |
+| `--output PATH` | Write the report to a file (UTF-8) |
+| `--offline` | Use only cached data; nothing is sent |
+| `--fail-on kev\|likely\|possible\|any` | Exit 1 if any finding is in that tier or a worse one |
+| `--fail-on-epss P` | Exit 1 if any finding has an EPSS score of P (0 to 1) or more |
+| `--cache PATH` | Where the cache lives |
+
+Exit codes: 0 fine, 1 a gate tripped, 2 bad arguments or a file that can't be read, 3 a gate was set but the scan couldn't check everything it needs (packages with no data, unreadable advisories, no KEV list for `kev` and `likely`, no EPSS answer for `likely` and `--fail-on-epss`). An incomplete scan never passes a gate, so an offline run with an empty cache can't turn a build green.
 
 ## What leaves your machine
 
 Only package names, versions and CVE ids, sent to OSV.dev and FIRST.org (EPSS). The CISA KEV list is downloaded whole, so CISA learns nothing about your project. The lockfile or SBOM itself is never sent anywhere.
 
-Answers are cached in `data/cache.sqlite3`, which git ignores. The cache lists every package and version that was looked up, so treat it like the lockfile it came from.
+Answers are cached for a day in your user cache folder (`%LOCALAPPDATA%\vuln-triage` on Windows, `$XDG_CACHE_HOME/vuln-triage` or `~/.cache/vuln-triage` elsewhere); on Linux and macOS the folder is created readable by you only. The cache lists every package and version that was looked up, so treat it like the lockfile it came from.
+
+Everything printed from a lockfile or an advisory has control characters, line breaks and bidi overrides removed first, so a package name can't send escape sequences to your terminal.
 
 ## License
 
