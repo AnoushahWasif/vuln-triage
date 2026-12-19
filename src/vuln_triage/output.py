@@ -124,6 +124,10 @@ def _clean_result(report: Report) -> str:
         return "No packages found to check."
     if checked == 0:
         return f"None of the {_count(total, 'package')} could be checked, so this is not a clean result."
+    if report.lookup.unreadable:
+        # OSV listed advisories for these packages; not being able to read them isn't "no vulnerabilities".
+        unread = _count(len(report.lookup.unreadable), "advisory", "advisories")
+        return f"Nothing could be ranked: OSV listed {unread} that couldn't be read. See Not checked."
     if checked < total:
         return f"No known vulnerabilities in the {checked} of {total} packages checked."
     return f"No known vulnerabilities in {_count(total, 'package')}."
@@ -183,8 +187,8 @@ def _epss(finding: Finding) -> str:
     return "<0.01" if finding.epss.epss < 0.01 else f"{finding.epss.epss:.2f}"
 
 
-def _count(n: int, noun: str) -> str:
-    return f"{n} {noun}" if n == 1 else f"{n} {noun}s"
+def _count(n: int, noun: str, plural: str = "") -> str:
+    return f"{n} {noun}" if n == 1 else f"{n} {plural or noun + 's'}"
 
 
 def _shown(when: datetime) -> str:

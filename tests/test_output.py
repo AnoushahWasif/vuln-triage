@@ -189,6 +189,20 @@ def test_a_clean_result_says_how_much_was_checked(
     assert shown.splitlines()[2] == expected
 
 
+@pytest.mark.parametrize(
+    ("unreadable", "expected"),
+    [
+        (1, "Nothing could be ranked: OSV listed 1 advisory that couldn't be read. See Not checked."),
+        (2, "Nothing could be ranked: OSV listed 2 advisories that couldn't be read. See Not checked."),
+    ],
+)
+def test_unreadable_advisories_are_not_a_clean_result(unreadable: int, expected: str) -> None:
+    gone = [Unreadable(JINJA2, f"PYSEC-2021-{n}", "OSV answered 500") for n in range(unreadable)]
+    shown = table(report(packages=[JINJA2, FLASK], lookup=Lookup(oldest=T0, unreadable=gone)))
+    assert shown.splitlines()[2] == expected
+    assert "No known vulnerabilities" not in shown
+
+
 def test_packages_not_fetched_say_why() -> None:
     offline = table(report(packages=[FLASK], lookup=Lookup(not_fetched=[FLASK]), offline=True))
     online = table(report(packages=[FLASK], lookup=Lookup(not_fetched=[FLASK])))
