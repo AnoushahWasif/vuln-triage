@@ -81,7 +81,7 @@ Findings are sorted by tier first, then by EPSS inside the tier:
 3. **Possible:** everything else with a CVE.
 4. **No CVE:** an advisory with no CVE alias (no EPSS or KEV data exists), sorted by severity.
 
-Inside a package, the fix is the smallest version that is past the fixed version of *every* vulnerability found in it, so one upgrade clears the package. If OSV lists no fix, the finding says "no fixed version" and stays in its tier.
+Inside a package, the fix is the smallest fixed version that none of its advisories' ranges still covers, so one upgrade clears the package. Taking the largest of each advisory's own fix isn't enough: that version can sit in a later range of another advisory (Django 4.2.26 fixes older advisories but 16 newer ones were only fixed in 5.2). If OSV lists no fix, the finding says "no fixed version" and stays in its tier; if no single version clears them all, the upgrade says so.
 
 Each finding shows why it's where it is ("on KEV since 2024-03-07", "EPSS 0.42, top 3%"). Tiers rather than one weighted score, because a weighted score hides the reason and invites arguing over weights. Thresholds are constants in one file, with tests.
 
