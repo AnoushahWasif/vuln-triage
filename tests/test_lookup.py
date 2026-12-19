@@ -1,5 +1,7 @@
 import json
 import sqlite3
+import threading
+import time
 from collections import Counter
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -10,7 +12,7 @@ import httpx
 import pytest
 
 from vuln_triage.cache import Cache
-from vuln_triage.lookup import TTL, lookup
+from vuln_triage.lookup import FETCH_WORKERS, TTL, lookup
 from vuln_triage.parsers import Package
 from vuln_triage.sources.http import JsonHttp
 from vuln_triage.sources.osv import Osv, Ref
@@ -30,6 +32,7 @@ class FakeOsv:
 
     def __init__(self) -> None:
         self.calls: Counter[str] = Counter()
+        self.lock = threading.Lock()
         self.down = False
         self.modified: dict[str, str] = {}
         self.records: dict[str, Any] = {
@@ -38,6 +41,11 @@ class FakeOsv:
         self.affects = {JINJA2: [JINJA_ID, PYSEC_ID], REQUESTS: [REQUESTS_ID], CLEAN: []}
 
     def handler(self, request: httpx.Request) -> httpx.Response:
+        # Records are fetched from several threads at once.
+        with self.lock:
+            return self.answer(request)
+
+    def answer(self, request: httpx.Request) -> httpx.Response:
         if self.down:
             return httpx.Response(503)
         if request.url.path == "/v1/querybatch":
@@ -270,3 +278,45 @@ def test_osv_failing_on_one_record_lists_it(cache: Cache, osv: FakeOsv) -> None:
     assert [(u.id, u.reason) for u in result.unreadable] == [
         (PYSEC_ID, f"OSV answered 500 for /v1/vulns/{PYSEC_ID}, 4 attempts")
     ]
+
+
+def test_records_are_fetched_at_the_same_time(cache: Cache, osv: FakeOsv) -> None:
+    # Both record requests must be in flight together to get past the barrier; fetched one
+    # after the other, the first would wait the full timeout and fail.
+    barrier = threading.Barrier(2, timeout=5)
+
+    def together(request: httpx.Request) -> httpx.Response:
+        if request.url.path.startswith("/v1/vulns/"):
+            barrier.wait()
+        return osv.handler(request)
+
+    http = httpx.Client(base_url="https://api.osv.dev", transport=httpx.MockTransport(together))
+    result = lookup([JINJA2], cache, Osv(JsonHttp(http, "OSV", sleep=lambda _: None)))
+    assert ids(result, JINJA2) == [JINJA_ID, PYSEC_ID]
+    assert result.unreadable == []
+
+
+def test_no_more_than_the_worker_limit_in_flight(cache: Cache, osv: FakeOsv) -> None:
+    many = [f"GHSA-test-{n:04d}-xxxx" for n in range(3 * FETCH_WORKERS)]
+    osv.affects[CLEAN] = many
+    in_flight = 0
+    peak = 0
+    count = threading.Lock()
+
+    def slow(request: httpx.Request) -> httpx.Response:
+        nonlocal in_flight, peak
+        if request.url.path.startswith("/v1/vulns/"):
+            with count:
+                in_flight += 1
+                peak = max(peak, in_flight)
+            time.sleep(0.02)
+            with count:
+                in_flight -= 1
+        return osv.handler(request)
+
+    http = httpx.Client(base_url="https://api.osv.dev", transport=httpx.MockTransport(slow))
+    result = lookup([CLEAN], cache, Osv(JsonHttp(http, "OSV", sleep=lambda _: None)))
+    assert 1 < peak <= FETCH_WORKERS
+    # Unknown to the fake, so each comes back as gone, in the order OSV listed them.
+    assert [u.id for u in result.unreadable] == many
+    assert {u.reason for u in result.unreadable} == {"OSV no longer has this record"}
