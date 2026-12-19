@@ -28,6 +28,8 @@ MARKUP = set("`*#[]<>|")
 class Note:
     text: str
     source: Literal["model", "template"]
+    # Why the model's note wasn't used, when one was asked for; kept for the evaluation.
+    rejected: str | None = None
 
 
 def clean(text: str, limit: int) -> str:
