@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 from importlib.metadata import version
 from typing import Any
 
+from vuln_triage.notes import Note
 from vuln_triage.parsers import Package
 from vuln_triage.rank import Finding, Upgrade
 from vuln_triage.scan import Report
@@ -61,7 +62,7 @@ def to_json(report: Report) -> dict[str, Any]:
             "kev_version": enrichment.kev_version,
             "kev_fetched": _iso(enrichment.kev_fetched),
         },
-        "findings": [_finding_json(n, f) for n, f in enumerate(report.ranking.findings, 1)],
+        "findings": [_finding_json(n, f, _note(report, n - 1)) for n, f in enumerate(report.ranking.findings, 1)],
         "upgrades": [
             {"package": _package_json(u.package), "to": u.to, "unfixed": list(u.unfixed), "problem": u.problem}
             for u in report.ranking.upgrades
@@ -203,7 +204,11 @@ def _package_json(package: Package) -> dict[str, str]:
     return {"ecosystem": package.ecosystem, "name": package.name, "version": package.version}
 
 
-def _finding_json(position: int, finding: Finding) -> dict[str, Any]:
+def _note(report: Report, index: int) -> Note | None:
+    return report.notes[index] if index < len(report.notes) else None
+
+
+def _finding_json(position: int, finding: Finding, note: Note | None) -> dict[str, Any]:
     epss, kev = finding.epss, finding.kev
     return {
         "rank": position,
@@ -219,4 +224,5 @@ def _finding_json(position: int, finding: Finding) -> dict[str, Any]:
         "kev": None if kev is None else {"cve": kev.cve, "added": kev.added, "ransomware": kev.ransomware},
         "fixed": finding.fixed,
         "reasons": list(finding.reasons),
+        "note": None if note is None else {"text": note.text, "source": note.source, "rejected": note.rejected},
     }

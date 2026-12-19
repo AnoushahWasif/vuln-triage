@@ -309,6 +309,7 @@ def test_json_of_a_full_report() -> None:
             "EPSS 0.99, top 1%",
             "severity critical, with a fix",
         ],
+        "note": None,
     }
     assert (second["tier"], second["ids"], second["kev"]) == (
         "possible",

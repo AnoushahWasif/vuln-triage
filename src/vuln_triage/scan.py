@@ -12,6 +12,7 @@ from pathlib import PurePath
 from vuln_triage.cache import Cache
 from vuln_triage.enrich import Enrichment, enrich
 from vuln_triage.lookup import Lookup, lookup
+from vuln_triage.notes import Note
 from vuln_triage.parsers import Parsed, ParseError, cyclonedx, load_json, package_lock, requirements, spdx
 from vuln_triage.parsers.toml_locks import parse_poetry, parse_uv
 from vuln_triage.rank import Ranking, rank
@@ -60,6 +61,7 @@ class Report:
     enrichment: Enrichment
     ranking: Ranking
     offline: bool
+    notes: tuple[Note, ...] = ()  # one per finding, in the same order; empty when notes are off
 
 
 @contextmanager

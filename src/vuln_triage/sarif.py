@@ -30,11 +30,15 @@ def sarif(report: Report) -> dict[str, Any]:
     rules: dict[str, int] = {}
     rule_list: list[dict[str, Any]] = []
     results = []
-    for finding in report.ranking.findings:
+    for position, finding in enumerate(report.ranking.findings):
         if finding.id not in rules:
             rules[finding.id] = len(rule_list)
             rule_list.append(_rule(finding))
-        results.append(_result(finding, rules[finding.id], uri, upgrades.get(finding.package)))
+        result = _result(finding, rules[finding.id], uri, upgrades.get(finding.package))
+        if position < len(report.notes):
+            note = report.notes[position]
+            result["properties"]["note"] = {"text": note.text, "source": note.source}
+        results.append(result)
     complete = not report.lookup.not_fetched and not report.lookup.unreadable
     return {
         "$schema": SCHEMA,
