@@ -98,8 +98,12 @@ tr.selected {
   background: #eef4fd;
 }
 
+.detail-row > td {
+  padding: 0 0 0.75rem;
+}
+
 .detail {
-  margin: 1rem 0;
+  margin: 0;
   padding: 1rem;
   border: 1px solid #bcd0ee;
   border-radius: 6px;
