@@ -1,0 +1,67 @@
+name: Action
+
+# Runs this repo's own action the way another repo would, on files whose result is known.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: action-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  selftest:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # The .pins files are requirements files under a name GitHub's dependency graph doesn't
+      # read, so the deliberately old versions don't raise Dependabot alerts for this repo.
+      # upload-sarif is off: alerts for a test file would land in this repo's code scanning.
+      - id: vulnerable
+        uses: ./
+        continue-on-error: true
+        with:
+          file: .github/selftest/vulnerable.pins
+          input-format: requirements
+          fail-on: possible
+          upload-sarif: "false"
+
+      - id: clean
+        uses: ./
+        with:
+          file: .github/selftest/clean.pins
+          input-format: requirements
+          fail-on: any
+          upload-sarif: "false"
+
+      - id: missing
+        uses: ./
+        continue-on-error: true
+        with:
+          file: .github/selftest/no-such-file.pins
+          upload-sarif: "false"
+
+      - name: Check the results
+        env:
+          VULNERABLE: ${{ steps.vulnerable.outputs.exit-code }}
+          VULNERABLE_OUTCOME: ${{ steps.vulnerable.outcome }}
+          VULNERABLE_SARIF: ${{ steps.vulnerable.outputs.sarif-file }}
+          CLEAN: ${{ steps.clean.outputs.exit-code }}
+          MISSING: ${{ steps.missing.outputs.exit-code }}
+          MISSING_OUTCOME: ${{ steps.missing.outcome }}
+        run: |
+          set -x
+          test "$VULNERABLE" = 1 && test "$VULNERABLE_OUTCOME" = failure
+          results=$(jq '.runs[0].results | length' "$VULNERABLE_SARIF")
+          test "$results" -gt 0
+          test "$(jq -r '.runs[0].results[0].locations[0].physicalLocation.artifactLocation.uri' "$VULNERABLE_SARIF")" = .github/selftest/vulnerable.pins
+          test "$CLEAN" = 0
+          test "$MISSING" = 2 && test "$MISSING_OUTCOME" = failure
