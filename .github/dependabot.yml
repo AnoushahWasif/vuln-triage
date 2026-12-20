@@ -13,6 +13,13 @@ updates:
     directory: /
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    ignore:
+      # Digests and patches only: the page needs Node 22 (package.json engines) and the package Python 3.12
+      # (requires-python), so a new Node major or Python minor waits for a deliberate change.
+      - dependency-name: "node"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "python"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
   - package-ecosystem: uv
     directory: /
     schedule: { interval: weekly }
