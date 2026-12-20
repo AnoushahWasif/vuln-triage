@@ -169,3 +169,16 @@ test('renders text from the file and advisories as text, never as HTML', async (
   expect(container.querySelector('img')).toBeNull();
   expect(screen.getByText('evil gnp.exe 1.0')).toBeInTheDocument();
 });
+
+test('a new scan clears the finding picked in the last one', async () => {
+  fetchMock.mockResolvedValueOnce(json(report())).mockResolvedValueOnce(json(report()));
+  render(<App />);
+  await upload();
+  await userEvent.click(await screen.findByRole('button', { name: 'GHSA-h5c8-rqwp-cp95' }));
+  expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument();
+
+  await upload();
+
+  expect(await screen.findByRole('button', { name: 'GHSA-h5c8-rqwp-cp95' })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByRole('button', { name: 'Close' })).not.toBeInTheDocument();
+});

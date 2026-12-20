@@ -1,4 +1,19 @@
-import { cleanResult, count, dataLine, epss, heading, notChecked, packageLabel, printable, severalEcosystems, shownTime } from './format';
+import {
+  cleanResult,
+  count,
+  dataLine,
+  epss,
+  heading,
+  noteSource,
+  notChecked,
+  nvdUrl,
+  osvUrl,
+  packageLabel,
+  printable,
+  severalEcosystems,
+  shownTime,
+  upgradeText,
+} from './format';
 import { finding, report } from './test/report';
 
 const npm = { ecosystem: 'npm', name: 'lodash', version: '4.17.20' };
@@ -115,5 +130,57 @@ describe('dataLine', () => {
   test('nothing looked up', () => {
     const sources = { osv_oldest: null, epss_oldest: null, kev_checked: true, kev_version: null, kev_fetched: null };
     expect(dataLine(report({ sources }))).toBe('Data: nothing looked up');
+  });
+});
+
+describe('upgradeText', () => {
+  const pkg = { ecosystem: 'PyPI', name: 'urllib3', version: '1.24.1' };
+
+  test('the version to move to', () => {
+    expect(upgradeText({ package: pkg, to: '1.26.19', unfixed: [], problem: null }, false)).toBe('urllib3 1.24.1 → 1.26.19');
+  });
+
+  test('advisories with no fix, alone and after a version', () => {
+    expect(upgradeText({ package: pkg, to: null, unfixed: ['GHSA-a', 'GHSA-b'], problem: null }, false)).toBe(
+      'urllib3 1.24.1: no fixed version for GHSA-a, GHSA-b',
+    );
+    expect(upgradeText({ package: pkg, to: '2.0', unfixed: ['GHSA-a'], problem: null }, false)).toBe(
+      'urllib3 1.24.1 → 2.0; no fixed version for GHSA-a',
+    );
+  });
+
+  test('a problem finding the version', () => {
+    expect(upgradeText({ package: pkg, to: null, unfixed: [], problem: 'versions could not be compared' }, false)).toBe(
+      'urllib3 1.24.1: versions could not be compared',
+    );
+  });
+});
+
+test('noteSource says where the note came from and why a model note was dropped', () => {
+  expect(noteSource({ text: 'x', source: 'model', rejected: null })).toBe(
+    'Written by the local model and checked against the advisory data.',
+  );
+  expect(noteSource({ text: 'x', source: 'template', rejected: null })).toBe('Built from the advisory data.');
+  expect(noteSource({ text: 'x', source: 'template', rejected: 'mentions version 9.9 not in the data' })).toBe(
+    "Built from the advisory data. The model's note wasn't used: mentions version 9.9 not in the data.",
+  );
+});
+
+describe('links', () => {
+  test.each(['GHSA-h5c8-rqwp-cp95', 'PYSEC-2021-66', 'CVE-2024-22195', 'RUSTSEC-2023-0001'])('OSV link for %s', (id) => {
+    expect(osvUrl(id)).toBe(`https://osv.dev/vulnerability/${id}`);
+  });
+
+  test.each(['javascript:alert(1)', 'https://evil.example', '../../admin', 'GHSA-a b', '', 'GHSA-'])(
+    'no link for %j',
+    (id) => {
+      expect(osvUrl(id)).toBeNull();
+    },
+  );
+
+  test('NVD links only for CVE ids', () => {
+    expect(nvdUrl('CVE-2024-22195')).toBe('https://nvd.nist.gov/vuln/detail/CVE-2024-22195');
+    expect(nvdUrl('CVE-2024-1')).toBeNull();
+    expect(nvdUrl('CVE-2024-22195/../x')).toBeNull();
   });
 });

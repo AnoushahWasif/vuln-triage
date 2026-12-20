@@ -22,7 +22,13 @@ export interface Finding {
   kev: { cve: string; added: string; ransomware: boolean } | null;
   fixed: string | null;
   reasons: string[];
-  note: { text: string; source: 'model' | 'template'; rejected: string | null } | null;
+  note: Note | null;
+}
+
+export interface Note {
+  text: string;
+  source: 'model' | 'template';
+  rejected: string | null;
 }
 
 export interface Upgrade {
