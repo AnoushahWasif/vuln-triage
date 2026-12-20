@@ -1,4 +1,4 @@
-# Keeps action SHAs, scanner image digests and the uv lock moving. The cooldown waits a week after a release.
+# Keeps action SHAs, scanner image digests the uv lock and the web page's npm lock moving. The cooldown waits a week after a release.
 version: 2
 updates:
   - package-ecosystem: github-actions
@@ -11,5 +11,9 @@ updates:
     cooldown: { default-days: 7 }
   - package-ecosystem: uv
     directory: /
+    schedule: { interval: weekly }
+    cooldown: { default-days: 7 }
+  - package-ecosystem: npm
+    directory: /web
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }

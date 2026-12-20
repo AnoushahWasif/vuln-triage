@@ -16,6 +16,7 @@ htmlcov/
 # Frontend
 node_modules/
 web/dist/
+*.tsbuildinfo
 
 # Local state: the lookup cache and uploaded files never go in git
 /data/
