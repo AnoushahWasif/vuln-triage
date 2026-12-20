@@ -1,0 +1,11 @@
+# Only what the image build reads: pyproject, the lock, README, src/ and web/ (without its installs).
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!LICENSE
+!src/
+!web/
+web/node_modules/
+web/dist/
+**/__pycache__/

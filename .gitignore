@@ -27,3 +27,6 @@ web/dist/
 .DS_Store
 .vscode/
 .idea/
+
+# Saved by the docker CI job for Trivy
+image.tar
