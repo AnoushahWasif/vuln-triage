@@ -6,7 +6,80 @@ body {
 }
 
 main {
-  max-width: 72rem;
+  max-width: 76rem;
   margin: 0 auto;
   padding: 1.5rem;
+}
+
+.upload {
+  border: 2px dashed #9a9a9a;
+  border-radius: 6px;
+  padding: 1rem;
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+
+.upload.dragging {
+  border-color: #1f5fbf;
+  background: #eef4fd;
+}
+
+.upload label {
+  font-weight: 600;
+}
+
+.hint,
+.data {
+  color: #555;
+  font-size: 0.9rem;
+}
+
+.error {
+  color: #a11;
+  font-weight: 600;
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+}
+
+caption {
+  text-align: left;
+  padding: 0.5rem 0;
+  color: #555;
+}
+
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid #ddd;
+}
+
+.tier {
+  display: inline-block;
+  padding: 0.1rem 0.4rem;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+.tier-exploited {
+  background: #8b1111;
+  color: #fff;
+}
+
+.tier-likely {
+  background: #f3c6a5;
+}
+
+.tier-possible {
+  background: #f3e7a5;
+}
+
+.tier-no_cve {
+  background: #e2e2e2;
 }
