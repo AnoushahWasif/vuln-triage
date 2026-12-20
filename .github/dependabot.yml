@@ -17,3 +17,7 @@ updates:
     directory: /web
     schedule: { interval: weekly }
     cooldown: { default-days: 7 }
+    ignore:
+      # The page is built on Node 22 (package.json engines, CI), so its types stay on 22.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
