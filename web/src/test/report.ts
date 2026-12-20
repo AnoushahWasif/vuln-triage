@@ -3,8 +3,8 @@ import type { Finding, ScanReport } from '../types';
 export function finding(overrides: Partial<Finding> = {}): Finding {
   return {
     rank: 1,
-    tier: 'kev',
-    tier_label: 'KEV',
+    tier: 'exploited',
+    tier_label: 'Exploited now',
     package: { ecosystem: 'PyPI', name: 'jinja2', version: '2.11.2' },
     id: 'GHSA-h5c8-rqwp-cp95',
     ids: ['GHSA-h5c8-rqwp-cp95', 'PYSEC-2024-1'],
