@@ -530,6 +530,34 @@ def test_serve_with_a_cache_folder_that_cant_be_made(tmp_path: Path) -> None:
     assert err.startswith("vuln-triage: can't use the cache at")
 
 
+def test_serve_with_the_page(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient  # noqa: PLC0415
+
+    web = tmp_path / "dist"
+    web.mkdir()
+    (web / "index.html").write_text("<!doctype html><title>page</title>", newline="\n")
+    served = Served(monkeypatch)
+    assert serve("--cache", str(tmp_path / "cache.sqlite3"), "--web", str(web))[0] == OK
+    response = TestClient(served.calls[0]["app"]).get("/")  # type: ignore[arg-type]
+    assert "<title>page</title>" in response.text
+
+
+@pytest.mark.parametrize("make", ["nothing", "empty folder", "a file"])
+def test_serve_refuses_a_page_folder_without_index_html(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, make: str
+) -> None:
+    web = tmp_path / "dist"
+    if make == "empty folder":
+        web.mkdir()
+    elif make == "a file":
+        web.write_text("x")
+    served = Served(monkeypatch)
+    code, err = serve("--cache", str(tmp_path / "cache.sqlite3"), "--web", str(web))
+    assert code == USAGE
+    assert err.endswith("has no index.html; build the page first: cd web && npm ci && npm run build\n")
+    assert served.calls == []
+
+
 @pytest.mark.parametrize("value", ["0", "65536", "http", "-1"])
 def test_serve_refuses_bad_ports(value: str, capsys: pytest.CaptureFixture[str]) -> None:
     assert main(["serve", "--port", value]) == USAGE
