@@ -83,3 +83,58 @@ td {
 .tier-no_cve {
   background: #e2e2e2;
 }
+
+button.link {
+  background: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: #1f5fbf;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+tr.selected {
+  background: #eef4fd;
+}
+
+.detail {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid #bcd0ee;
+  border-radius: 6px;
+  background: #fff;
+}
+
+.detail h3:focus {
+  outline: 2px solid #1f5fbf;
+  outline-offset: 2px;
+}
+
+.note {
+  border-left: 4px solid #bcd0ee;
+  padding-left: 0.75rem;
+}
+
+.detail dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.3rem 1rem;
+}
+
+.detail dt {
+  font-weight: 600;
+}
+
+.detail dd {
+  margin: 0;
+}
+
+.ids {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.75rem;
+}

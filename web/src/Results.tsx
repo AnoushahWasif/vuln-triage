@@ -1,17 +1,43 @@
-import { cleanResult, count, dataLine, epss, heading, notChecked, packageLabel, printable, severalEcosystems } from './format';
+import { useState } from 'react';
+import { Detail } from './Detail';
+import {
+  cleanResult,
+  count,
+  dataLine,
+  epss,
+  heading,
+  notChecked,
+  packageLabel,
+  printable,
+  severalEcosystems,
+  upgradeText,
+} from './format';
 import type { Finding, ScanReport } from './types';
 
 export function Results({ report }: { report: ScanReport }) {
   const several = severalEcosystems(report);
   const gaps = notChecked(report, several);
+  const [selected, setSelected] = useState<number | null>(null);
+  const shown = report.findings.find((f) => f.rank === selected);
+
+  function close() {
+    const rank = selected;
+    setSelected(null);
+    document.getElementById(`finding-${rank}`)?.focus();
+  }
+
   return (
     <section aria-labelledby="results-heading">
       <h2 id="results-heading">{heading(report)}</h2>
       {report.findings.length > 0 ? (
-        <FindingsTable findings={report.findings} several={several} />
+        <FindingsTable findings={report.findings} several={several} selected={selected} onSelect={setSelected} />
       ) : (
         <p className="clean">{cleanResult(report)}</p>
       )}
+      {shown !== undefined && (
+        <Detail finding={shown} several={several} kevChecked={report.sources.kev_checked} onClose={close} />
+      )}
+      <List title="Upgrades" items={report.upgrades.map((u) => upgradeText(u, several))} />
       {report.withdrawn.length > 0 && (
         <p>
           Withdrawn advisories, not ranked:{' '}
@@ -25,7 +51,14 @@ export function Results({ report }: { report: ScanReport }) {
   );
 }
 
-function FindingsTable({ findings, several }: { findings: Finding[]; several: boolean }) {
+interface TableProps {
+  findings: Finding[];
+  several: boolean;
+  selected: number | null;
+  onSelect: (rank: number | null) => void;
+}
+
+function FindingsTable({ findings, several, selected, onSelect }: TableProps) {
   return (
     <table>
       <caption>{count(findings.length, 'finding')}, most urgent first</caption>
@@ -43,13 +76,24 @@ function FindingsTable({ findings, several }: { findings: Finding[]; several: bo
       </thead>
       <tbody>
         {findings.map((f) => (
-          <tr key={`${f.rank}-${f.id}`}>
+          <tr key={`${f.rank}-${f.id}`} className={f.rank === selected ? 'selected' : undefined}>
             <td>{f.rank}</td>
             <td>
               <span className={`tier tier-${f.tier}`}>{printable(f.tier_label, 20)}</span>
             </td>
             <td>{packageLabel(f.package, several)}</td>
-            <td>{printable(f.id, 40)}</td>
+            <td>
+              <button
+                type="button"
+                id={`finding-${f.rank}`}
+                className="link"
+                aria-expanded={f.rank === selected}
+                aria-controls={f.rank === selected ? 'detail' : undefined}
+                onClick={() => onSelect(f.rank === selected ? null : f.rank)}
+              >
+                {printable(f.id, 40)}
+              </button>
+            </td>
             <td>{epss(f)}</td>
             <td>{f.severity === null ? '-' : printable(f.severity, 20).toLowerCase()}</td>
             <td>{f.fixed === null ? 'none' : printable(f.fixed, 40)}</td>
