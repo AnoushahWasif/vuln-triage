@@ -2,7 +2,7 @@
 
 Upload a lockfile or SBOM and get the vulnerabilities in it ranked by what to fix first: known exploitation (CISA KEV), exploit likelihood (EPSS), severity and whether a fixed version exists, with a plain-language note on each.
 
-Work in progress: the command line, the LLM notes, the web page and the GitHub Action work; Docker Compose comes next. The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Work in progress: the command line, the LLM notes, the web page, the GitHub Action and Docker Compose work; an evaluation on real projects comes next. The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Quick start
 
@@ -99,6 +99,14 @@ Then open http://127.0.0.1:8000 and choose or drop a file. The table has the sam
 - The page and the API share one origin, so there's no CORS. The page's CSP allows only its own script, styles and requests: no inline script, nothing from another site. Text from files and advisories is only ever rendered as text.
 - Uploads are capped at 5 MB, and at most two scans run at once. `--offline` works here too.
 - The page shows template notes. A model note takes about 30 s, so use the CLI's `--notes ollama` for those.
+
+Or with Docker, no Python or Node needed:
+
+```
+docker compose up -d
+```
+
+The page is then at http://127.0.0.1:8000, published on this machine's loopback address only. The container runs as a non-root user with a read-only filesystem, no Linux capabilities and memory and process limits; the cache is kept in a named volume, so `docker compose down -v` removes it.
 
 For development, `npm run dev` in `web/` runs Vite, sending `/scan` and `/health` to `vuln-triage serve` on port 8000.
 
