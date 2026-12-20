@@ -43,7 +43,8 @@ strict = true
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "--strict-markers --cov=vuln_triage --cov-report=term-missing --cov-fail-under=90"
+pythonpath = ["."]
+addopts = "--strict-markers --cov=vuln_triage --cov=evaluation --cov-report=term-missing --cov-fail-under=90"
 filterwarnings = ["error"]
 
 [dependency-groups]

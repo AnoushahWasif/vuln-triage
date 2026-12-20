@@ -30,3 +30,6 @@ web/dist/
 
 # Saved by the docker CI job for Trivy
 image.tar
+
+# Evaluation downloads and its cache
+/evaluation/.work/
