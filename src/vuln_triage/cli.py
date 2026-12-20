@@ -87,7 +87,19 @@ def parser() -> argparse.ArgumentParser:
     scan_.add_argument(
         "--ollama-url", default=DEFAULT_URL, metavar="URL", help=f"on this machine only; default {DEFAULT_URL}"
     )
+    serve = commands.add_parser("serve", help="run the HTTP API that the web page uses")
+    serve.add_argument("--host", default="127.0.0.1", help="default 127.0.0.1: only this machine can connect")
+    serve.add_argument("--port", type=port, default=8000)
+    serve.add_argument("--offline", action="store_true", help="scans use only cached data; send nothing")
+    serve.add_argument("--cache", type=Path, metavar="PATH", help=f"cache file (default {default_cache()})")
+    serve.add_argument("--docs", action="store_true", help="turn on /docs and /openapi.json (development only)")
     return root
+
+
+def port(text: str) -> int:
+    if not text.isdigit() or not 1 <= int(text) <= 65535:
+        raise argparse.ArgumentTypeError(f"{text!r} is not a port number (1 to 65535)")
+    return int(text)
 
 
 class _UsageError(Exception):
@@ -101,7 +113,7 @@ def main(argv: Sequence[str] | None = None, stdout: TextIO | None = None, stderr
     except SystemExit as e:  # argparse has already printed the message
         return e.code if isinstance(e.code, int) else USAGE
     try:
-        return _scan(args, out, err)
+        return _serve(args, err) if args.command == "serve" else _scan(args, out, err)
     except _UsageError as e:
         print(f"vuln-triage: {e}", file=err)
         return USAGE
@@ -130,6 +142,35 @@ def _scan(args: argparse.Namespace, out: TextIO, err: TextIO) -> int:
     if args.format != "table" or args.output is not None:
         print(f"vuln-triage: {_summary(report)}", file=err)
     return _gate(report, args.fail_on, args.fail_on_epss, err)
+
+
+def _serve(args: argparse.Namespace, err: TextIO) -> int:
+    try:
+        # Imported here: the api extra is optional, and the scan command doesn't need it.
+        import uvicorn  # noqa: PLC0415
+
+        from vuln_triage.api import create_app  # noqa: PLC0415
+    except ImportError:
+        raise _UsageError("serve needs the api extra: pip install 'vuln-triage[api]'") from None
+    cache_path: Path = args.cache or default_cache()
+    try:
+        cache_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    except OSError as e:
+        raise _UsageError(f"can't use the cache at {cache_path}: {e.strerror or e}") from None
+    if args.host not in ("127.0.0.1", "localhost", "::1"):
+        print(
+            f"vuln-triage: warning: listening on {printable(args.host, 60)}; anyone who can reach it can run "
+            "scans, and there's no login",
+            file=err,
+        )
+    app = create_app(cache_path, None if args.offline else open_sources, docs=args.docs)
+    try:
+        uvicorn.run(app, host=args.host, port=args.port, server_header=False, log_level="info")
+    except SystemExit as e:
+        # uvicorn exits with 3 when it can't start (a port in use), after logging why. 3 means
+        # "gate not checked" for scan, so any failure here is reported as 1.
+        return FAILED if e.code else OK
+    return OK
 
 
 def _read(name: str) -> bytes:
