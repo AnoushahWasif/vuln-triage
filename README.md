@@ -2,7 +2,7 @@
 
 Upload a lockfile or SBOM and get the vulnerabilities in it ranked by what to fix first: known exploitation (CISA KEV), exploit likelihood (EPSS), severity and whether a fixed version exists, with a plain-language note on each.
 
-Work in progress: the command line works; the LLM notes, web page and GitHub Action come next. The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Work in progress: the command line, the LLM notes and the web page work; the GitHub Action and Docker Compose come next. The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Quick start
 
@@ -50,9 +50,28 @@ The first run took 26 s (about 100 OSV records); a repeat with `--offline` took 
 
 Exit codes: 0 fine, 1 a gate tripped, 2 bad arguments or a file that can't be read, 3 a gate was set but the scan couldn't check everything it needs (packages with no data, unreadable advisories, no KEV list for `kev` and `likely`, no EPSS answer for `likely` and `--fail-on-epss`). An incomplete scan never passes a gate, so an offline run with an empty cache can't turn a build green.
 
+## Web page
+
+![The ranked table for jinja2 2.11.2, requests 2.19.0 and urllib3 1.24.1, with finding 2 open](docs/web-page.png)
+
+```
+cd web && npm ci && npm run build && cd ..
+uv sync --extra api
+uv run vuln-triage serve --web web/dist
+```
+
+Then open http://127.0.0.1:8000 and choose or drop a file. The table has the same order and columns as the CLI; an advisory id opens its details: the note, every advisory and CVE linked to OSV and NVD, EPSS, KEV and the fix.
+
+- `serve` listens on 127.0.0.1 only. `--host` changes that with a warning, since there's no login.
+- The page and the API share one origin, so there's no CORS. The page's CSP allows only its own script, styles and requests: no inline script, nothing from another site. Text from files and advisories is only ever rendered as text.
+- Uploads are capped at 5 MB, and at most two scans run at once. `--offline` works here too.
+- The page shows template notes. A model note takes about 30 s, so use the CLI's `--notes ollama` for those.
+
+For development, `npm run dev` in `web/` runs Vite, sending `/scan` and `/health` to `vuln-triage serve` on port 8000.
+
 ## What leaves your machine
 
-Only package names, versions and CVE ids, sent to OSV.dev and FIRST.org (EPSS). The CISA KEV list is downloaded whole, so CISA learns nothing about your project. The lockfile or SBOM itself is never sent anywhere.
+Only package names, versions and CVE ids, sent to OSV.dev and FIRST.org (EPSS). The CISA KEV list is downloaded whole, so CISA learns nothing about your project. The lockfile or SBOM itself is never sent anywhere. With the web page it goes to the `vuln-triage serve` you started, which keeps it in memory for the scan and then drops it.
 
 Answers are cached for a day in your user cache folder (`%LOCALAPPDATA%\vuln-triage` on Windows, `$XDG_CACHE_HOME/vuln-triage` or `~/.cache/vuln-triage` elsewhere); on Linux and macOS the folder is created readable by you only. The cache lists every package and version that was looked up, so treat it like the lockfile it came from.
 
