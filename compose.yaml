@@ -1,0 +1,20 @@
+# docker compose up -d, then open http://127.0.0.1:8000
+name: vuln-triage
+
+services:
+  app:
+    build: .
+    image: vuln-triage:local
+    # Host side bound to 127.0.0.1: there's no login, so nothing outside this machine may reach it.
+    ports: ["127.0.0.1:8000:8000"]
+    volumes: ["cache:/cache"]
+    read_only: true
+    tmpfs: ["/tmp"]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 1g
+    pids_limit: 256
+    restart: unless-stopped
+
+volumes:
+  cache:
