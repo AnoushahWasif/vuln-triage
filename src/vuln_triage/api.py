@@ -1,17 +1,32 @@
-"""The HTTP API behind the web page: GET /health now, POST /scan next (ARCHITECTURE, api).
+"""The HTTP API behind the web page: GET /health and POST /scan (ARCHITECTURE, api).
 
 Every response carries the security headers, and every error is a fixed JSON message: no stack
 trace, file path or piece of the request goes back to the caller (Information disclosure row).
+
+The file to scan is the raw request body, read into memory and dropped after the scan. Multipart
+isn't used because Starlette spools uploads over 1 MB to a temporary file on disk (decision 8).
 """
 
+import asyncio
 import logging
 from collections.abc import Awaitable, Callable
+from contextlib import AbstractContextManager, ExitStack
+from dataclasses import replace
 from http import HTTPStatus
+from pathlib import Path, PurePath
+from typing import Any
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Query, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
+
+from vuln_triage.cache import Cache, CacheError
+from vuln_triage.explain import explain
+from vuln_triage.output import printable, to_json
+from vuln_triage.parsers import MAX_BYTES, ParseError
+from vuln_triage.scan import PARSERS, Sources, open_sources, scan
 
 log = logging.getLogger(__name__)
 
@@ -29,8 +44,36 @@ def error(status: int, message: str | None = None) -> JSONResponse:
     return JSONResponse({"error": message or HTTPStatus(status).phrase.lower()}, status_code=status)
 
 
-def create_app(docs: bool = False) -> FastAPI:
-    """docs=True turns on /docs and /openapi.json, for local development only."""
+MAX_SCANS = 2  # at once; each one can make hundreds of OSV requests
+TOO_BIG = f"the file is over {MAX_BYTES // (1024 * 1024)} MB"
+
+SourcesFactory = Callable[[], AbstractContextManager[Sources]]
+
+
+def shown_name(name: str) -> str:
+    """Only the base name goes into the report, cleaned: the rest of a path says nothing useful."""
+    base = printable(PurePath(name.replace("\\", "/")).name, 100)
+    return base if base not in ("", ".", "..") else "upload"
+
+
+async def _body(request: Request) -> bytes | JSONResponse:
+    """The whole body, or the error to send. Never more than MAX_BYTES is held."""
+    length = request.headers.get("content-length", "")
+    if length.isdigit() and int(length) > MAX_BYTES:
+        return error(413, TOO_BIG)
+    data = bytearray()
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_BYTES:
+            return error(413, TOO_BIG)
+    if not data:
+        return error(400, "the request body is empty; send the file's contents")
+    return bytes(data)
+
+
+def create_app(cache_path: Path, sources: SourcesFactory | None = open_sources, docs: bool = False) -> FastAPI:
+    """sources=None makes every scan offline. docs=True turns on /docs and /openapi.json, for development."""
+    running = asyncio.Semaphore(MAX_SCANS)
     app = FastAPI(
         title="vuln-triage",
         docs_url="/docs" if docs else None,
@@ -65,5 +108,36 @@ def create_app(docs: bool = False) -> FastAPI:
     @app.get("/health")
     async def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.post("/scan", response_model=None)
+    async def scan_file(
+        request: Request,
+        name: str = Query(min_length=1, max_length=255),
+        format: str | None = Query(default=None, max_length=20),
+    ) -> JSONResponse | dict[str, Any]:
+        if format is not None and format not in PARSERS:
+            return error(400, f"unknown format; use one of {', '.join(PARSERS)}")
+        data = await _body(request)
+        if isinstance(data, JSONResponse):
+            return data
+        if running.locked():
+            return error(429, "too many scans running; try again in a minute")
+        async with running:
+            try:
+                return await run_in_threadpool(_scan, shown_name(name), data, format)
+            except ParseError as e:
+                return error(400, str(e))
+            except CacheError:
+                log.exception("cache error")
+                return error(503, "the cache can't be used right now")
+
+    def _scan(name: str, data: bytes, input_format: str | None) -> dict[str, Any]:
+        # Opened in the worker thread: an SQLite connection stays in the thread that made it.
+        with ExitStack() as stack:
+            cache = stack.enter_context(Cache(cache_path))
+            found = stack.enter_context(sources()) if sources is not None else None
+            report = scan(name, data, cache, found, input_format)
+        # Template notes only: a model note takes about 30 s, too slow for a request.
+        return to_json(replace(report, notes=tuple(explain(report.ranking.findings, None))))
 
     return app
