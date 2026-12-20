@@ -463,3 +463,74 @@ def test_sarif_results_carry_the_note(run: Run) -> None:
     result = json.loads(target.read_text(encoding="utf-8"))["runs"][0]["results"][0]
     assert result["properties"]["note"]["source"] == "template"
     assert result["properties"]["note"]["text"].startswith("kev-demo 1.0.0 has GHSA-kevd-emo0-0001")
+
+
+class Served:
+    def __init__(self, monkeypatch: pytest.MonkeyPatch, exit_code: int | None = None) -> None:
+        self.calls: list[dict[str, object]] = []
+        self.exit_code = exit_code
+        monkeypatch.setattr("uvicorn.run", self.run)
+
+    def run(self, app: object, **options: object) -> None:
+        self.calls.append({"app": app, **options})
+        if self.exit_code is not None:
+            raise SystemExit(self.exit_code)
+
+
+def serve(*args: str) -> tuple[int, str]:
+    err = io.StringIO()
+    return main(["serve", *args], io.StringIO(), err), err.getvalue()
+
+
+def test_serve_defaults_to_this_machine(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    served = Served(monkeypatch)
+    code, err = serve("--cache", str(tmp_path / "c" / "cache.sqlite3"))
+    assert (code, err) == (OK, "")
+    [call] = served.calls
+    assert (call["host"], call["port"], call["server_header"]) == ("127.0.0.1", 8000, False)
+    assert (tmp_path / "c").is_dir()
+
+
+def test_serve_with_docs_and_offline(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    from fastapi.testclient import TestClient  # noqa: PLC0415
+
+    served = Served(monkeypatch)
+    serve("--cache", str(tmp_path / "cache.sqlite3"), "--docs", "--offline", "--port", "9000")
+    app = served.calls[0]["app"]
+    client = TestClient(app)  # type: ignore[arg-type]
+    assert client.get("/docs").status_code == 200
+    assert client.post("/scan", params={"name": "requirements.txt"}, content=b"a==1").json()["offline"] is True
+    assert served.calls[0]["port"] == 9000
+
+
+def test_serve_on_another_host_warns(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    Served(monkeypatch)
+    code, err = serve("--host", "0.0.0.0", "--cache", str(tmp_path / "cache.sqlite3"))  # noqa: S104
+    assert code == OK
+    assert err.startswith("vuln-triage: warning: listening on 0.0.0.0; anyone who can reach it can run scans")
+
+
+def test_serve_failing_to_start_exits_1(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    Served(monkeypatch, exit_code=3)  # what uvicorn does when the port is taken, after logging why
+    assert serve("--cache", str(tmp_path / "cache.sqlite3"))[0] == FAILED
+
+
+def test_serve_without_the_api_extra(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setitem(sys.modules, "uvicorn", None)
+    code, err = serve()
+    assert code == USAGE
+    assert err == "vuln-triage: serve needs the api extra: pip install 'vuln-triage[api]'\n"
+
+
+def test_serve_with_a_cache_folder_that_cant_be_made(tmp_path: Path) -> None:
+    blocker = tmp_path / "file"
+    blocker.write_text("x")
+    code, err = serve("--cache", str(blocker / "sub" / "cache.sqlite3"))
+    assert code == USAGE
+    assert err.startswith("vuln-triage: can't use the cache at")
+
+
+@pytest.mark.parametrize("value", ["0", "65536", "http", "-1"])
+def test_serve_refuses_bad_ports(value: str, capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["serve", "--port", value]) == USAGE
+    assert "is not a port number" in capsys.readouterr().err
