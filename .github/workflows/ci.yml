@@ -29,7 +29,7 @@ jobs:
           uv run ruff check .
           uv run ruff format --check .
       - name: Types
-        run: uv run mypy src tests
+        run: uv run mypy src tests evaluation
       - name: Tests
         run: uv run pytest
       - name: pip-audit
