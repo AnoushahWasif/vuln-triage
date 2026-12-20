@@ -21,3 +21,11 @@ updates:
       # The page is built on Node 22 (package.json engines, CI), so its types stay on 22.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
+      # typescript-eslint allows TypeScript <6.1, and the react and jsx-a11y plugins allow ESLint <=9.
+      # Drop these once their peer ranges include the new majors.
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "eslint"
+        update-types: ["version-update:semver-major"]
+      - dependency-name: "@eslint/js"
+        update-types: ["version-update:semver-major"]
