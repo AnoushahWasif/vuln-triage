@@ -41,8 +41,8 @@ Who it's for: a developer or small team looking at one project. A CLI and a GitH
 | `cache` | SQLite, one table per source with a fetch time. OSV details kept 1 day, EPSS 1 day (it's published daily), KEV 1 day. `--offline` uses only the cache and says how old it is. |
 | `rank` | Joins OSV aliases to CVE ids, scores each finding, picks the fix version. Pure functions, no I/O. |
 | `explain` | Builds the prompt from the advisory fields, asks Ollama, checks the answer, falls back to a template note if the check fails or Ollama isn't running. |
-| `api` | FastAPI: `POST /scan?name=FILE` with the file as the raw request body, `GET /health`. Security headers, 5 MB limit, at most 2 scans at once, no stack traces in errors. |
-| `web` | React + Vite + TypeScript: drop a file, see the ranked table, open a finding. Strict CSP, all text rendered as text. |
+| `api` | FastAPI: `POST /scan?name=FILE` with the file as the raw request body, `GET /health`, and the built page at `/` with `serve --web`. Security headers, 5 MB limit, at most 2 scans at once, no stack traces in errors. |
+| `web` | React + Vite + TypeScript: drop a file, see the ranked table, open a finding. Served by the API from the same origin; strict CSP, all text rendered as text. |
 | `cli` | `vuln-triage scan FILE [--format table,json,sarif] [--fail-on kev] [--fail-on-epss 0.1] [--offline]`. |
 | `action` | Composite GitHub Action wrapping the CLI and uploading SARIF. |
 
@@ -113,6 +113,7 @@ A failed check, an Ollama timeout or Ollama not running gives a template note bu
 | 10 | PyPI and npm only for now; Go and Maven maybe later | Two ecosystems cover the lockfile formats above and keep the parsers small; the parser interface leaves room for more |
 | 11 | `qwen2.5-coder:7b` for the notes | Already installed, so no extra download; the output check and template fallback cover a weak note, and day 12 measures how often it passes |
 | 12 | A `--fail-on` gate exits 3, not 0, when the scan couldn't check everything the gate needs | A missing KEV list or an empty offline cache would otherwise read as "nothing found" and turn a build green; SARIF from such a scan is marked `executionSuccessful: false` for the same reason |
+| 13 | The API serves the built page itself | One origin, so no CORS to get wrong, and one CSP written for exactly the files Vite builds (`script-src 'self'`, no inline script) |
 
 ## Threat model (STRIDE)
 

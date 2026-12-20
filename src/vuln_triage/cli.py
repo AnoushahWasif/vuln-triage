@@ -93,6 +93,7 @@ def parser() -> argparse.ArgumentParser:
     serve.add_argument("--offline", action="store_true", help="scans use only cached data; send nothing")
     serve.add_argument("--cache", type=Path, metavar="PATH", help=f"cache file (default {default_cache()})")
     serve.add_argument("--docs", action="store_true", help="turn on /docs and /openapi.json (development only)")
+    serve.add_argument("--web", type=Path, metavar="DIR", help="also serve the built page from DIR (web/dist)")
     return root
 
 
@@ -152,6 +153,9 @@ def _serve(args: argparse.Namespace, err: TextIO) -> int:
         from vuln_triage.api import create_app  # noqa: PLC0415
     except ImportError:
         raise _UsageError("serve needs the api extra: pip install 'vuln-triage[api]'") from None
+    if args.web is not None and not (args.web / "index.html").is_file():
+        shown = printable(str(args.web), 200)
+        raise _UsageError(f"{shown} has no index.html; build the page first: cd web && npm ci && npm run build")
     cache_path: Path = args.cache or default_cache()
     try:
         cache_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -163,7 +167,7 @@ def _serve(args: argparse.Namespace, err: TextIO) -> int:
             "scans, and there's no login",
             file=err,
         )
-    app = create_app(cache_path, None if args.offline else open_sources, docs=args.docs)
+    app = create_app(cache_path, None if args.offline else open_sources, docs=args.docs, web=args.web)
     try:
         uvicorn.run(app, host=args.host, port=args.port, server_header=False, log_level="info")
     except SystemExit as e:

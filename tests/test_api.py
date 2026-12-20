@@ -9,7 +9,7 @@ import pytest
 from fastapi.testclient import TestClient
 from test_scan import REQUIREMENTS, World
 
-from vuln_triage.api import HEADERS, MAX_SCANS, create_app, shown_name
+from vuln_triage.api import HEADERS, MAX_SCANS, PAGE_CSP, create_app, shown_name
 from vuln_triage.parsers import MAX_BYTES
 from vuln_triage.scan import Sources
 
@@ -213,3 +213,77 @@ def test_the_report_uses_the_cleaned_name(client: TestClient) -> None:
     response = client.post("/scan", params={"name": "C:\\secret\\path\\requirements.txt"}, content=b"a==1")
     assert json.loads(response.text)["input"]["file"] == "requirements.txt"
     assert "secret" not in response.text
+
+
+@pytest.fixture
+def page(tmp_path: Path, cache: Path) -> TestClient:
+    web = tmp_path / "dist"
+    (web / "assets").mkdir(parents=True)
+    (web / "index.html").write_text("<!doctype html><title>vuln-triage</title>", newline="\n")
+    (web / "assets" / "index-abc.js").write_text("console.log(1)", newline="\n")
+    # A file with an API route's name: the route must still win.
+    (web / "health").write_text("not the health check", newline="\n")
+    (tmp_path / "secret.txt").write_text("outside the page folder", newline="\n")
+    return TestClient(create_app(cache, None, web=web), raise_server_exceptions=False)
+
+
+def page_headers(response_headers: object) -> bool:
+    expected = {**HEADERS, "Content-Security-Policy": PAGE_CSP}
+    return all(response_headers.get(k) == v for k, v in expected.items())  # type: ignore[attr-defined]
+
+
+def test_the_page_is_served_at_the_root_with_its_csp(page: TestClient) -> None:
+    response = page.get("/")
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert "<title>vuln-triage</title>" in response.text
+    assert page_headers(response.headers)
+
+
+def test_the_page_csp_allows_only_this_origin_and_no_inline_code() -> None:
+    rules = dict(rule.strip().split(" ", 1) for rule in PAGE_CSP.split(";"))
+    assert rules["default-src"] == "'none'"
+    for name in ("script-src", "style-src", "img-src", "connect-src"):
+        assert rules[name] == "'self'"
+    assert rules["frame-ancestors"] == rules["base-uri"] == rules["form-action"] == "'none'"
+    assert "unsafe-inline" not in PAGE_CSP
+    assert "unsafe-eval" not in PAGE_CSP
+
+
+def test_page_assets_are_served(page: TestClient) -> None:
+    response = page.get("/assets/index-abc.js")
+    assert response.status_code == 200
+    assert response.text == "console.log(1)"
+    assert page_headers(response.headers)
+
+
+def test_api_routes_win_over_page_files_and_keep_the_api_csp(page: TestClient) -> None:
+    health = page.get("/health")
+    assert health.json() == {"status": "ok"}
+    assert has_headers(health.headers)
+    scan = page.post("/scan", params={"name": "requirements.txt"}, content=REQUIREMENTS)
+    assert scan.status_code == 200
+    assert has_headers(scan.headers)
+
+
+def test_a_missing_page_file_is_the_plain_json_404(page: TestClient) -> None:
+    response = page.get("/assets/nope.js")
+    assert response.status_code == 404
+    assert response.json() == {"error": "not found"}
+
+
+@pytest.mark.parametrize("path", ["/../secret.txt", "/%2e%2e/secret.txt", "/assets/..%2f..%2fsecret.txt"])
+def test_files_outside_the_page_folder_cant_be_reached(page: TestClient, path: str) -> None:
+    response = page.get(path)
+    assert response.status_code == 404
+    assert "outside the page folder" not in response.text
+
+
+def test_only_get_works_on_page_paths(page: TestClient) -> None:
+    response = page.post("/")
+    assert response.status_code == 405
+    assert response.json() == {"error": "method not allowed"}
+
+
+def test_without_a_page_the_root_is_a_404(client: TestClient) -> None:
+    assert client.get("/").status_code == 404
