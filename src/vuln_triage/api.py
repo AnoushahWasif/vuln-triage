@@ -1,4 +1,5 @@
-"""The HTTP API behind the web page: GET /health and POST /scan (ARCHITECTURE, api).
+"""The HTTP API behind the web page: GET /health and POST /scan (ARCHITECTURE, api), and the built
+page itself when one is given, so the page and the API share an origin and need no CORS.
 
 Every response carries the security headers, and every error is a fixed JSON message: no stack
 trace, file path or piece of the request goes back to the caller (Information disclosure row).
@@ -21,6 +22,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
+from starlette.staticfiles import StaticFiles
 
 from vuln_triage.cache import Cache, CacheError
 from vuln_triage.explain import explain
@@ -38,6 +40,13 @@ HEADERS = {
     "Cache-Control": "no-store",
     "Cross-Origin-Resource-Policy": "same-origin",
 }
+# The built page: its own script, styles and icon, and fetch() back to this server. No inline code
+# (Vite emits none), so text from an advisory can't run even if it ever reached the DOM as HTML.
+PAGE_CSP = (
+    "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; "
+    "base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+)
+API_PATHS = ("/health", "/scan")
 
 
 def error(status: int, message: str | None = None) -> JSONResponse:
@@ -71,8 +80,11 @@ async def _body(request: Request) -> bytes | JSONResponse:
     return bytes(data)
 
 
-def create_app(cache_path: Path, sources: SourcesFactory | None = open_sources, docs: bool = False) -> FastAPI:
-    """sources=None makes every scan offline. docs=True turns on /docs and /openapi.json, for development."""
+def create_app(
+    cache_path: Path, sources: SourcesFactory | None = open_sources, docs: bool = False, web: Path | None = None
+) -> FastAPI:
+    """sources=None makes every scan offline. docs=True turns on /docs and /openapi.json, for development.
+    web is the built page (web/dist), served at /."""
     running = asyncio.Semaphore(MAX_SCANS)
     app = FastAPI(
         title="vuln-triage",
@@ -90,6 +102,8 @@ def create_app(cache_path: Path, sources: SourcesFactory | None = open_sources, 
             log.exception("unhandled error on %s %s", request.method, request.url.path)
             response = error(500)
         response.headers.update(HEADERS)
+        if web is not None and request.url.path not in API_PATHS:
+            response.headers["Content-Security-Policy"] = PAGE_CSP
         if docs and request.url.path == "/docs":
             # Swagger UI loads its script and styles from a CDN; this page exists only in development.
             del response.headers["Content-Security-Policy"]
@@ -140,4 +154,7 @@ def create_app(cache_path: Path, sources: SourcesFactory | None = open_sources, 
         # Template notes only: a model note takes about 30 s, too slow for a request.
         return to_json(replace(report, notes=tuple(explain(report.ranking.findings, None))))
 
+    if web is not None:
+        # Mounted last, so the routes above always win over a file of the same name.
+        app.mount("/", StaticFiles(directory=web, html=True), name="web")
     return app
