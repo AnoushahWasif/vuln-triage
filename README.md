@@ -118,6 +118,39 @@ Answers are cached for a day in your user cache folder (`%LOCALAPPDATA%\vuln-tri
 
 Everything printed from a lockfile or an advisory has control characters, line breaks and bidi overrides removed first, so a package name can't send escape sequences to your terminal.
 
+## Results
+
+Six public lockfiles, pinned by commit: four old releases or a training app, and two current projects as a control. Run on 20 Dec 2026; full tables in [evaluation/RESULTS.md](evaluation/RESULTS.md).
+
+| Project | Packages | Findings | On KEV | Likely | Critical or high |
+|---|---:|---:|---:|---:|---:|
+| Apache Superset 2.0.0 (requirements.txt) | 101 | 156 | 1 | 8 | 53 |
+| LangChain v0.0.200 (poetry.lock) | 473 | 599 | 2 | 28 | 248 |
+| Bitwarden web v2023.1.0 (package-lock) | 2447 | 442 | 1 | 32 | 233 |
+| OWASP NodeGoat (package-lock) | 1091 | 366 | 0 | 67 | 247 |
+| OpenAI Agents SDK, current (uv.lock) | 225 | 43 | 0 | 0 | 3 |
+| Playwright, current (package-lock) | 644 | 0 | 0 | 0 | 0 |
+
+What changes compared with sorting by severity alone:
+
+- **Fewer things at the top.** Across the four old projects, 781 findings are rated critical or high, and 139 are on KEV or likely to be exploited. Of those 781, 655 are neither, and they go below the 139.
+- **Exploited bugs move up.** In LangChain, the libwebp heap overflow behind CVE-2023-4863 (via Pillow 9.5.0) is on KEV but rated high, so a severity sort puts it at row 150. A moderate Starlette bug that is also on KEV lands at row 456. Here both are in the first two rows. In Bitwarden, Electron's CVE-2023-5217 moves from row 91 to row 1.
+- **The first ten rows barely overlap.** The two orders share 0 to 5 of their first ten findings.
+- **Missing severity hurts a severity sort most.** In Superset, a Werkzeug advisory with no severity but EPSS in the top 6% sorts to the very last row (156) by severity. Here it is in the first nine.
+- **Model notes:** qwen2.5-coder:7b on a laptop CPU wrote notes for the first 10 findings of each project with findings. 42 of 50 passed the check (84%). Five named a version that isn't in the advisory data, and three used markdown. Those eight fell back to the template note, so nothing wrong was shown.
+
+Run it again with `uv run python -m evaluation.run --notes 10`. It took 22 minutes, almost all of it the model notes.
+
+## Limitations
+
+- "Urgent" is this tool's own definition (on KEV, EPSS in the top 10%, or critical with a fix), so the comparison shows how different the two orders are, not that one is right. There's no ground truth for which bug an attacker will use next.
+- Six projects are a small sample, chosen by me. They lean old, because old lockfiles are where findings are.
+- EPSS and KEV only exist for CVEs. Findings with only a GHSA or PYSEC id go in the "No CVE" tier, sorted by severity, whatever their real risk.
+- It doesn't know whether the vulnerable code is reachable, or whether a package is only used in development. A dev-only test helper ranks the same as a server dependency.
+- OSV, EPSS and KEV change daily, so the same lockfile gives different numbers next week.
+- `requirements.txt` lines that aren't pinned to one version are skipped and listed, not guessed.
+- Model notes take about 30 s each on a CPU, so only the first 50 findings of a scan get one. The check catches made-up ids, versions and links, but not a wrong sentence that uses only real facts.
+
 ## License
 
 MIT
