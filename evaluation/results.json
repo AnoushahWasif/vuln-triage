@@ -1,0 +1,257 @@
+{
+  "date": "2026-12-20",
+  "version": "0.1.0",
+  "model": "qwen2.5-coder:7b",
+  "projects": [
+    {
+      "project": {
+        "name": "Apache Superset 2.0.0",
+        "repo": "apache/superset",
+        "commit": "067495d954ee0015d35c1437245feb66984e4c49",
+        "path": "requirements/base.txt",
+        "format": "requirements",
+        "sha256": "79feace75d9997457526225d9c8dbdc2804619520fbb45a3df31a17e52c00361",
+        "kind": "old release (2022)"
+      },
+      "packages": 101,
+      "not_checked": 0,
+      "kev_checked": true,
+      "counts": {
+        "findings": 156,
+        "packages": 23,
+        "by_tier": {
+          "exploited": 1,
+          "likely": 8,
+          "possible": 139,
+          "no_cve": 8
+        },
+        "kev": 1,
+        "critical_or_high": 53
+      },
+      "comparison": {
+        "urgent": 9,
+        "severity_depth": 156,
+        "kev_places": [
+          1
+        ],
+        "top10_shared": 5,
+        "high_not_urgent": 47,
+        "urgent_not_high": 3
+      },
+      "notes": {
+        "asked": 10,
+        "passed": 9,
+        "failed_because": {
+          "names a version that isn't in the advisory data": 1
+        }
+      }
+    },
+    {
+      "project": {
+        "name": "LangChain v0.0.200",
+        "repo": "langchain-ai/langchain",
+        "commit": "6ac120f29957c569741db665de1f0c662c555193",
+        "path": "poetry.lock",
+        "format": "poetry.lock",
+        "sha256": "54644da331d33440a2650828535ccb613c445b22e500f172847c2b7455565c0f",
+        "kind": "old release (2023)"
+      },
+      "packages": 473,
+      "not_checked": 0,
+      "kev_checked": true,
+      "counts": {
+        "findings": 599,
+        "packages": 79,
+        "by_tier": {
+          "exploited": 2,
+          "likely": 28,
+          "possible": 559,
+          "no_cve": 10
+        },
+        "kev": 2,
+        "critical_or_high": 248
+      },
+      "comparison": {
+        "urgent": 30,
+        "severity_depth": 570,
+        "kev_places": [
+          150,
+          456
+        ],
+        "top10_shared": 1,
+        "high_not_urgent": 221,
+        "urgent_not_high": 3
+      },
+      "notes": {
+        "asked": 10,
+        "passed": 5,
+        "failed_because": {
+          "names a version that isn't in the advisory data": 3,
+          "contains markdown or markup": 2
+        }
+      }
+    },
+    {
+      "project": {
+        "name": "Bitwarden web v2023.1.0",
+        "repo": "bitwarden/clients",
+        "commit": "0b814ba86355345848c20e2c46711ea13436ac19",
+        "path": "package-lock.json",
+        "format": "package-lock",
+        "sha256": "317750958feec1e44f72c21cdb2929d05273d878c268f0ddf9c4cefbc7f04e3f",
+        "kind": "old release (2023)"
+      },
+      "packages": 2447,
+      "not_checked": 0,
+      "kev_checked": true,
+      "counts": {
+        "findings": 442,
+        "packages": 135,
+        "by_tier": {
+          "exploited": 1,
+          "likely": 32,
+          "possible": 397,
+          "no_cve": 12
+        },
+        "kev": 1,
+        "critical_or_high": 233
+      },
+      "comparison": {
+        "urgent": 33,
+        "severity_depth": 212,
+        "kev_places": [
+          91
+        ],
+        "top10_shared": 0,
+        "high_not_urgent": 200,
+        "urgent_not_high": 0
+      },
+      "notes": {
+        "asked": 10,
+        "passed": 9,
+        "failed_because": {
+          "contains markdown or markup": 1
+        }
+      }
+    },
+    {
+      "project": {
+        "name": "OWASP NodeGoat",
+        "repo": "OWASP/NodeGoat",
+        "commit": "c5cb68a7084e4ae7dcc60e6a98768720a81841e8",
+        "path": "package-lock.json",
+        "format": "package-lock",
+        "sha256": "b9ed49893a9d3bcf6fe567cd38fe8168850591e0018f19d3bb0d1f80a4c2eecc",
+        "kind": "training app, vulnerable on purpose"
+      },
+      "packages": 1091,
+      "not_checked": 0,
+      "kev_checked": true,
+      "counts": {
+        "findings": 366,
+        "packages": 138,
+        "by_tier": {
+          "exploited": 0,
+          "likely": 67,
+          "possible": 281,
+          "no_cve": 18
+        },
+        "kev": 0,
+        "critical_or_high": 247
+      },
+      "comparison": {
+        "urgent": 67,
+        "severity_depth": 329,
+        "kev_places": [],
+        "top10_shared": 0,
+        "high_not_urgent": 187,
+        "urgent_not_high": 7
+      },
+      "notes": {
+        "asked": 10,
+        "passed": 10,
+        "failed_because": {}
+      }
+    },
+    {
+      "project": {
+        "name": "OpenAI Agents SDK",
+        "repo": "openai/openai-agents-python",
+        "commit": "d266a1c32fcdd213852079548fa6117c5901d00c",
+        "path": "uv.lock",
+        "format": "uv.lock",
+        "sha256": "384a896e2669394ba470fb9165ffd4fbafa6b79a9766d803cf04bffbf2ac3e59",
+        "kind": "current (Dec 2026)"
+      },
+      "packages": 225,
+      "not_checked": 0,
+      "kev_checked": true,
+      "counts": {
+        "findings": 43,
+        "packages": 3,
+        "by_tier": {
+          "exploited": 0,
+          "likely": 0,
+          "possible": 43,
+          "no_cve": 0
+        },
+        "kev": 0,
+        "critical_or_high": 3
+      },
+      "comparison": {
+        "urgent": 0,
+        "severity_depth": 0,
+        "kev_places": [],
+        "top10_shared": 3,
+        "high_not_urgent": 3,
+        "urgent_not_high": 0
+      },
+      "notes": {
+        "asked": 10,
+        "passed": 9,
+        "failed_because": {
+          "names a version that isn't in the advisory data": 1
+        }
+      }
+    },
+    {
+      "project": {
+        "name": "Playwright",
+        "repo": "microsoft/playwright",
+        "commit": "0aa8d818af7c5eb97223bfcebdbf34b10fa8f969",
+        "path": "package-lock.json",
+        "format": "package-lock",
+        "sha256": "876dc9b1becfafedec9bb268042cd08c807306b5061900b0e49ffdd403a2525d",
+        "kind": "current (Dec 2026)"
+      },
+      "packages": 644,
+      "not_checked": 0,
+      "kev_checked": true,
+      "counts": {
+        "findings": 0,
+        "packages": 0,
+        "by_tier": {
+          "exploited": 0,
+          "likely": 0,
+          "possible": 0,
+          "no_cve": 0
+        },
+        "kev": 0,
+        "critical_or_high": 0
+      },
+      "comparison": {
+        "urgent": 0,
+        "severity_depth": 0,
+        "kev_places": [],
+        "top10_shared": 0,
+        "high_not_urgent": 0,
+        "urgent_not_high": 0
+      },
+      "notes": {
+        "asked": 0,
+        "passed": 0,
+        "failed_because": {}
+      }
+    }
+  ]
+}
