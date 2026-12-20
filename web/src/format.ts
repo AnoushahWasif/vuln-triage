@@ -1,4 +1,4 @@
-import type { Finding, Package, ScanReport } from './types';
+import type { Finding, Note, Package, ScanReport, Upgrade } from './types';
 
 // Same set as output.printable: control characters and the bidi overrides that can make a package
 // name or summary display as something else (Trojan Source style).
@@ -103,4 +103,41 @@ export function dataLine(report: ScanReport): string {
     parts.push(`KEV catalog ${printable(sources.kev_version ?? 'unknown', 40)} from ${shownTime(sources.kev_fetched)}`);
   }
   return `Data: ${parts.length > 0 ? parts.join(', ') : 'nothing looked up'}`;
+}
+
+export function upgradeText(upgrade: Upgrade, several: boolean): string {
+  let text = packageLabel(upgrade.package, several);
+  if (upgrade.to !== null) {
+    text += ` → ${printable(upgrade.to, 40)}`;
+  }
+  if (upgrade.problem !== null) {
+    text += `: ${printable(upgrade.problem, 200)}`;
+  }
+  if (upgrade.unfixed.length > 0) {
+    const ids = upgrade.unfixed.map((i) => printable(i, 40)).join(', ');
+    text += upgrade.to !== null || upgrade.problem !== null ? `; no fixed version for ${ids}` : `: no fixed version for ${ids}`;
+  }
+  return text;
+}
+
+export function noteSource(note: Note): string {
+  if (note.source === 'model') {
+    return 'Written by the local model and checked against the advisory data.';
+  }
+  if (note.rejected !== null) {
+    return `Built from the advisory data. The model's note wasn't used: ${printable(note.rejected, 160)}.`;
+  }
+  return 'Built from the advisory data.';
+}
+
+// Links are made only from ids that look like ids, so text from an advisory never becomes a URL.
+const ADVISORY_ID = /^[A-Za-z][A-Za-z0-9]*-[A-Za-z0-9._:-]{1,80}$/;
+const CVE_ID = /^CVE-\d{4}-\d{4,}$/;
+
+export function osvUrl(id: string): string | null {
+  return ADVISORY_ID.test(id) ? `https://osv.dev/vulnerability/${encodeURIComponent(id)}` : null;
+}
+
+export function nvdUrl(cve: string): string | null {
+  return CVE_ID.test(cve) ? `https://nvd.nist.gov/vuln/detail/${cve}` : null;
 }
