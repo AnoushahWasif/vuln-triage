@@ -1,8 +1,41 @@
 # vuln-triage
 
+[![CI](https://github.com/AnoushahWasif/vuln-triage/actions/workflows/ci.yml/badge.svg)](https://github.com/AnoushahWasif/vuln-triage/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 Upload a lockfile or SBOM and get the vulnerabilities in it ranked by what to fix first: known exploitation (CISA KEV), exploit likelihood (EPSS), severity and whether a fixed version exists, with a plain-language note on each.
 
-Work in progress: the command line, the LLM notes, the web page, the GitHub Action and Docker Compose work; an evaluation on real projects comes next. The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+A scanner run on an old project easily returns hundreds of findings, and sorting them by severity puts several hundred "high" ones on top. On four old public projects, this order put the 139 findings that are on KEV or likely to be exploited first. A severity sort scatters them as far down as row 570 ([Results](#results)).
+
+## Features
+
+- Reads `requirements.txt`, `uv.lock`, `poetry.lock`, `package-lock.json`, CycloneDX and SPDX JSON
+- Looks each package up in OSV, then adds EPSS scores and the CISA KEV list by CVE
+- Four tiers: exploited now, likely, possible, no CVE; and the smallest upgrade per package that clears every fixable finding
+- A short note per finding, from a template or from a local Ollama model. The model's note is checked for invented ids, versions and links, and replaced by the template if it fails. It never changes the order.
+- CLI with table, JSON and SARIF output, build gates (`--fail-on kev`), and an offline mode backed by a SQLite cache
+- A web page served by a small FastAPI app, a GitHub Action that uploads SARIF to code scanning, and a locked-down Docker Compose setup
+
+## Stack
+
+Python 3.12, httpx, packaging, FastAPI and uvicorn; React 19, TypeScript and Vite for the page; Ollama (qwen2.5-coder:7b) for the optional notes. pytest (100% coverage), ruff, mypy strict, Vitest, ESLint. CI also runs Gitleaks, Semgrep, Trivy on the image, and a self-test of the Action.
+
+## Architecture
+
+```mermaid
+flowchart LR
+    U[Lockfile or SBOM] --> P[parsers]
+    P -->|packages| O[OSV]
+    O -->|advisories, CVE ids| R[rank]
+    R -->|CVE ids| E[EPSS]
+    R -->|CVE ids| K[CISA KEV]
+    O & E & K <--> C[(SQLite cache)]
+    R -->|ranked findings| X[notes: template or local Ollama, checked]
+    X --> CLI[CLI and Action: table, JSON, SARIF]
+    X --> W[API and web page]
+```
+
+Only package names, versions and CVE ids leave the machine. The design, decisions and STRIDE threat model are in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Quick start
 
@@ -150,6 +183,18 @@ Run it again with `uv run python -m evaluation.run --notes 10`. It took 22 minut
 - OSV, EPSS and KEV change daily, so the same lockfile gives different numbers next week.
 - `requirements.txt` lines that aren't pinned to one version are skipped and listed, not guessed.
 - Model notes take about 30 s each on a CPU, so only the first 50 findings of a scan get one. The check catches made-up ids, versions and links, but not a wrong sentence that uses only real facts.
+
+## Project structure
+
+```
+src/vuln_triage/    parsers, sources (OSV, EPSS, KEV), cache, rank, notes, CLI, API
+web/                React page (Vite); built into web/dist and served by the API
+tests/              pytest suite
+evaluation/         pinned public lockfiles, metrics, runner and results
+action.yml          the GitHub Action
+Dockerfile, compose.yaml
+docs/               architecture, threat model, screenshot
+```
 
 ## License
 
