@@ -2,7 +2,7 @@
 
 Upload a lockfile or SBOM and get the vulnerabilities in it ranked by what to fix first: known exploitation (CISA KEV), exploit likelihood (EPSS), severity and whether a fixed version exists, with a plain-language note on each.
 
-Work in progress: the command line, the LLM notes and the web page work; the GitHub Action and Docker Compose come next. The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Work in progress: the command line, the LLM notes, the web page and the GitHub Action work; Docker Compose comes next. The design is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Quick start
 
@@ -49,6 +49,39 @@ The first run took 26 s (about 100 OSV records); a repeat with `--offline` took 
 | `--cache PATH` | Where the cache lives |
 
 Exit codes: 0 fine, 1 a gate tripped, 2 bad arguments or a file that can't be read, 3 a gate was set but the scan couldn't check everything it needs (packages with no data, unreadable advisories, no KEV list for `kev` and `likely`, no EPSS answer for `likely` and `--fail-on-epss`). An incomplete scan never passes a gate, so an offline run with an empty cache can't turn a build green.
+
+## GitHub Action
+
+```yaml
+permissions:
+  contents: read
+  security-events: write # only for the SARIF upload
+
+jobs:
+  vulns:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: AnoushahWasif/vuln-triage@main # pin a commit SHA in real use
+        with:
+          file: requirements.txt
+          fail-on: kev
+```
+
+It runs the CLI from the action's own checkout with uv, uploads the SARIF to code scanning, writes the table to the job summary, and only then fails the job if the gate tripped, so a failing build still shows its alerts.
+
+| Input | Default | |
+|---|---|---|
+| `file` | required | Lockfile or SBOM, relative to the repository root |
+| `input-format` | from the name | Same values as `--input-format` |
+| `fail-on` | never | `kev`, `likely`, `possible` or `any` |
+| `fail-on-epss` | never | An EPSS score from 0 to 1 |
+| `upload-sarif` | `true` | Set to `false` if the job has no `security-events: write` |
+| `category` | `vuln-triage` | Tells several scans in one repository apart |
+
+Outputs are `exit-code` (the CLI's, above) and `sarif-file`. Inputs reach the shell only as environment variables, so a crafted file name can't run commands.
 
 ## Web page
 
