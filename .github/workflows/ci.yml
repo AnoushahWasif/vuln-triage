@@ -57,6 +57,37 @@ jobs:
       - run: npm run build
       - run: npm audit
 
+  docker:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and start with compose
+        run: docker compose up --detach --build --wait --wait-timeout 90
+      - name: Check the running container
+        run: |
+          set -x
+          test "$(docker compose port app 8000)" = 127.0.0.1:8000
+          test "$(docker compose exec -T app id -u)" = 10001
+          if docker compose exec -T app touch /opt/venv/written; then echo "the root filesystem is writable"; exit 1; fi
+          curl -fsS http://127.0.0.1:8000/health
+          headers=$(curl -fsS -D - -o /dev/null http://127.0.0.1:8000/)
+          grep -qi "^content-security-policy: default-src 'none'; script-src 'self'" <<<"$headers"
+          curl -fsS http://127.0.0.1:8000/ | grep -q '<title>vuln-triage</title>'
+          findings=$(curl -fsS --data-binary @.github/selftest/vulnerable.pins \
+            'http://127.0.0.1:8000/scan?name=vulnerable.pins&format=requirements' | jq '.findings | length')
+          test "$findings" -gt 0
+          docker compose exec -T app test -s /cache/cache.sqlite3
+      - name: Container log
+        if: failure()
+        run: docker compose logs
+      - name: Trivy on the image
+        run: |
+          docker save vuln-triage:local -o image.tar
+          docker compose -f ci/compose.yaml run --rm trivy
+
   secrets:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
