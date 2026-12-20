@@ -6,7 +6,7 @@ export interface Package {
   version: string;
 }
 
-export type Tier = 'kev' | 'likely' | 'possible' | 'no_cve';
+export type Tier = 'exploited' | 'likely' | 'possible' | 'no_cve';
 
 export interface Finding {
   rank: number;
@@ -16,7 +16,7 @@ export interface Finding {
   id: string;
   ids: string[];
   cves: string[];
-  summary: string | null;
+  summary: string;
   severity: string | null;
   epss: { score: number; percentile: number; date: string } | null;
   kev: { cve: string; added: string; ransomware: boolean } | null;
