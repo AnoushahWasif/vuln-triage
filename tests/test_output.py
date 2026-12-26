@@ -304,6 +304,7 @@ def test_json_of_a_full_report() -> None:
         "epss": {"score": 0.99, "percentile": 1.0, "date": "2026-12-18"},
         "kev": {"cve": "CVE-2021-44228", "added": "2021-12-10", "ransomware": True},
         "fixed": "1.0.1",
+        "dev_only": False,
         "reasons": [
             "on KEV since 2021-12-10, used in ransomware",
             "EPSS 0.99, top 1%",

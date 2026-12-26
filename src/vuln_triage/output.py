@@ -223,6 +223,7 @@ def _finding_json(position: int, finding: Finding, note: Note | None) -> dict[st
         "epss": None if epss is None else {"score": epss.epss, "percentile": epss.percentile, "date": epss.date},
         "kev": None if kev is None else {"cve": kev.cve, "added": kev.added, "ransomware": kev.ransomware},
         "fixed": finding.fixed,
+        "dev_only": finding.dev_only,
         "reasons": list(finding.reasons),
         "note": None if note is None else {"text": note.text, "source": note.source, "rejected": note.rejected},
     }

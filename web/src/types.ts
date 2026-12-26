@@ -21,6 +21,7 @@ export interface Finding {
   epss: { score: number; percentile: number; date: string } | null;
   kev: { cve: string; added: string; ransomware: boolean } | null;
   fixed: string | null;
+  dev_only: boolean;
   reasons: string[];
   note: Note | null;
 }

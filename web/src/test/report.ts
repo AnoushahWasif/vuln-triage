@@ -14,6 +14,7 @@ export function finding(overrides: Partial<Finding> = {}): Finding {
     epss: { score: 0.0123, percentile: 0.78, date: '2026-12-19' },
     kev: { cve: 'CVE-2024-22195', added: '2026-01-05', ransomware: false },
     fixed: '3.1.3',
+    dev_only: false,
     reasons: ['on the CISA KEV list since 2026-01-05'],
     note: { text: 'jinja2 2.11.2 has GHSA-h5c8-rqwp-cp95. Upgrade to 3.1.3.', source: 'template', rejected: null },
     ...overrides,
