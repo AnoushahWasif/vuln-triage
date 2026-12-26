@@ -106,3 +106,21 @@ def test_deeply_nested_components_are_refused_before_walking() -> None:
 def test_files_that_are_not_cyclonedx_json_are_refused(data: bytes, message: str) -> None:
     with pytest.raises(ParseError, match=message):
         parse(data)
+
+
+@pytest.mark.parametrize(
+    ("extra", "dev_only"),
+    [
+        ({"properties": [{"name": "cdx:npm:package:development", "value": "true"}]}, True),
+        ({"properties": [{"name": "cdx:npm:package:development", "value": "false"}]}, False),
+        ({"properties": ["odd", {"name": "other", "value": "true"}]}, False),
+        ({"properties": "odd"}, False),
+        ({"scope": "excluded"}, True),
+        ({"scope": "optional"}, False),
+        ({}, False),
+    ],
+)
+def test_development_components(extra: dict[str, object], dev_only: bool) -> None:
+    component = {"name": "a", "purl": "pkg:npm/a@1.0.0", **extra}
+    bom = {"bomFormat": "CycloneDX", "components": [component]}
+    assert bool(parse(json.dumps(bom).encode()).dev_only) is dev_only

@@ -23,7 +23,8 @@ def _add(result: Parsed, name: str, entry: dict[str, Any], where: str) -> None:
     if version is None:
         result.skipped.append(f"{where}: {name} has no registry version ({entry.get('version')!r:.60})")
     else:
-        result.add(Package("npm", name, version))
+        # npm's "devOptional" also covers optional production packages, so it doesn't count.
+        result.add(Package("npm", name, version), dev_only=entry.get("dev") is True)
 
 
 def _from_packages(packages: dict[str, Any], result: Parsed) -> None:

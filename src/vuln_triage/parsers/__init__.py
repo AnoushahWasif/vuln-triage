@@ -36,8 +36,15 @@ class Package:
 class Parsed:
     packages: list[Package] = field(default_factory=list)
     skipped: list[str] = field(default_factory=list)
+    # Packages the file marks as used in development only. Unmarked means production.
+    dev_only: set[Package] = field(default_factory=set)
 
-    def add(self, package: Package) -> None:
+    def add(self, package: Package, dev_only: bool = False) -> None:
+        # The same version can be installed twice; one production copy makes it production.
+        if not dev_only:
+            self.dev_only.discard(package)
+        elif package not in self._seen:
+            self.dev_only.add(package)
         if package not in self._seen:
             if len(self.packages) >= MAX_PACKAGES:
                 raise ParseError(f"More than {MAX_PACKAGES:,} packages")

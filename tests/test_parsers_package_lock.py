@@ -104,3 +104,26 @@ def test_v1_odd_entries_are_ignored() -> None:
 def test_files_that_are_not_lockfiles_are_refused(data: bytes, message: str) -> None:
     with pytest.raises(ParseError, match=message):
         parse(data)
+
+
+def test_dev_only_needs_every_installed_copy_to_be_dev() -> None:
+    body = {
+        "lockfileVersion": 3,
+        "packages": {
+            "node_modules/tool": {"version": "1.0.0", "dev": True},
+            "node_modules/both": {"version": "1.0.0", "dev": True},
+            "node_modules/app/node_modules/both": {"version": "1.0.0"},
+            "node_modules/tool/node_modules/both": {"version": "1.0.0", "dev": True},
+            "node_modules/maybe": {"version": "1.0.0", "devOptional": True},
+            "node_modules/odd": {"version": "1.0.0", "dev": "yes"},
+        },
+    }
+    result = parse(json.dumps(body).encode())
+    assert result.dev_only == {Package("npm", "tool", "1.0.0")}
+    assert len(result.packages) == 4
+
+
+def test_dev_only_in_a_version_1_lock() -> None:
+    nested = {"b": {"version": "2.0.0", "dev": True}}
+    body = {"lockfileVersion": 1, "dependencies": {"a": {"version": "1.0.0", "dependencies": nested}}}
+    assert parse(json.dumps(body).encode()).dev_only == {Package("npm", "b", "2.0.0")}
