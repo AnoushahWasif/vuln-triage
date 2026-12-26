@@ -119,6 +119,14 @@ def test_gates(run: Run, data: bytes, gate: list[str], expected: int) -> None:
     assert code == expected
 
 
+def test_a_development_only_finding_still_trips_a_gate_and_says_what_it_is(run: Run) -> None:
+    lock = b'[[package]]\nname = "kev-demo"\nversion = "1.0.0"\ngroups = ["dev"]\n'
+    code, out, err = run(run.file(lock, "poetry.lock"), "--fail-on", "kev", "--format", "json")
+    assert code == FAILED
+    assert json.loads(out)["findings"][0]["dev_only"] is True
+    assert "listed as development only" in err
+
+
 def test_a_tripped_gate_names_the_findings(run: Run) -> None:
     _, _, err = run(run.file(REQUIREMENTS), "--fail-on", "kev")
     assert err == (

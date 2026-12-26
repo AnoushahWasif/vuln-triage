@@ -81,6 +81,8 @@ Findings are sorted by tier first, then by EPSS inside the tier:
 3. **Possible:** everything else with a CVE.
 4. **No CVE:** an advisory with no CVE alias (no EPSS or KEV data exists), sorted by severity.
 
+Inside a tier, packages the lockfile lists as development only come after the others (decision 14).
+
 Inside a package, the fix is the smallest fixed version that none of its advisories' ranges still covers, so one upgrade clears the package. Taking the largest of each advisory's own fix isn't enough: that version can sit in a later range of another advisory (Django 4.2.26 fixes older advisories but 16 newer ones were only fixed in 5.2). If OSV lists no fix, the finding says "no fixed version" and stays in its tier; if no single version clears them all, the upgrade says so.
 
 Each finding shows why it's where it is ("on KEV since 2024-03-07", "EPSS 0.42, top 3%"). Tiers rather than one weighted score, because a weighted score hides the reason and invites arguing over weights. Thresholds are constants in one file, with tests.
@@ -114,6 +116,7 @@ A failed check, an Ollama timeout or Ollama not running gives a template note bu
 | 11 | `qwen2.5-coder:7b` for the notes | Already installed, so no extra download; the output check and template fallback cover a weak note, and day 12 measures how often it passes |
 | 12 | A `--fail-on` gate exits 3, not 0, when the scan couldn't check everything the gate needs | A missing KEV list or an empty offline cache would otherwise read as "nothing found" and turn a build green; SARIF from such a scan is marked `executionSuccessful: false` for the same reason |
 | 13 | The API serves the built page itself | One origin, so no CORS to get wrong, and one CSP written for exactly the files Vite builds (`script-src 'self'`, no inline script) |
+| 14 | Development-only packages sort lower inside their tier, and nothing else changes | The mark is only what the lockfile says. Bundled projects list shipped packages as dev dependencies (Bitwarden and Electron), so dropping a tier, hiding a finding or skipping a gate could bury an exploited one. Unclear means production |
 
 ## Threat model (STRIDE)
 

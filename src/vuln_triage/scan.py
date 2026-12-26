@@ -99,4 +99,5 @@ def scan(name: str, data: bytes, cache: Cache, sources: Sources | None, input_fo
     found = lookup(parsed.packages, cache, sources.osv if sources else None)
     records = [v for vulns in found.vulns.values() for v in vulns]
     enrichment = enrich(records, cache, sources.epss if sources else None, sources.kev if sources else None)
-    return Report(name, chosen, parsed, found, enrichment, rank(found.vulns, enrichment), sources is None)
+    ranking = rank(found.vulns, enrichment, parsed.dev_only)
+    return Report(name, chosen, parsed, found, enrichment, ranking, sources is None)

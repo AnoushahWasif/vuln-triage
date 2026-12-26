@@ -7,10 +7,13 @@ Tiers, not a weighted score, so the reason for a position stays visible:
 2. Likely: EPSS percentile of LIKELY_PERCENTILE or above, or critical severity with a fix.
 3. Possible: any other finding with a CVE.
 4. No CVE: no EPSS or KEV data can exist for it.
-Inside a tier: higher EPSS first, then higher severity.
+Inside a tier: production packages first, then higher EPSS, then higher severity. Being used in
+development only never changes the tier: projects that bundle their code list shipped libraries as
+development dependencies, and build tools run with secrets around.
 """
 
 import math
+from collections.abc import Set
 from dataclasses import dataclass, field, replace
 from enum import IntEnum
 
@@ -22,6 +25,9 @@ from vuln_triage.sources.osv import Vuln
 from vuln_triage.versions import VersionError, first_clear, sort_key
 
 LIKELY_PERCENTILE = 0.90
+# "Listed as", because the lockfile can be wrong about what ships: Bitwarden's desktop app has
+# Electron as a development dependency.
+DEV_ONLY = "listed as development only"
 SEVERITY_RANK = {"LOW": 1, "MODERATE": 2, "HIGH": 3, "CRITICAL": 4}
 
 
@@ -48,6 +54,7 @@ class Finding:
     fixed: str | None  # smallest version that fixes it; None if none is known
     tier: Tier
     reasons: tuple[str, ...]
+    dev_only: bool = False  # the lockfile says development only; False also means it doesn't say
 
     @property
     def id(self) -> str:
@@ -70,7 +77,7 @@ class Ranking:
     kev_checked: bool = True
 
 
-def rank(vulns: dict[Package, list[Vuln]], enrichment: Enrichment) -> Ranking:
+def rank(vulns: dict[Package, list[Vuln]], enrichment: Enrichment, dev_only: Set[Package] = frozenset()) -> Ranking:
     result = Ranking(kev_checked=enrichment.kev_checked)
     for package, records in vulns.items():
         current = [r for r in records if not r.withdrawn]
@@ -84,6 +91,8 @@ def rank(vulns: dict[Package, list[Vuln]], enrichment: Enrichment) -> Ranking:
         findings = [_finding(package, group, enrichment, problem is None) for group in groups]
         if not findings:
             continue
+        if package in dev_only:
+            findings = [replace(f, dev_only=True, reasons=(*f.reasons, DEV_ONLY)) for f in findings]
         result.findings.extend(findings)
         fixable = [_ranges(package, g) for g, f in zip(groups, findings, strict=True) if f.fixed is not None]
         to = _fix(package, [r for ranges in fixable for r in ranges]) if fixable else None
@@ -189,7 +198,7 @@ def _epss_text(score: Score) -> str:
     return f"EPSS {value}, top {top}%"
 
 
-def _order(finding: Finding) -> tuple[int, float, int, str, str]:
+def _order(finding: Finding) -> tuple[int, bool, float, int, str, str]:
     epss = finding.epss.epss if finding.epss is not None else -1.0
     severity = SEVERITY_RANK.get(finding.severity or "", 0)
-    return finding.tier, -epss, -severity, finding.package.name, finding.id
+    return finding.tier, finding.dev_only, -epss, -severity, finding.package.name, finding.id

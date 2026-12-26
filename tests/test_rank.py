@@ -361,3 +361,28 @@ def test_record_missing_from_the_enrichment_is_a_bug_not_a_low_rank() -> None:
     a = vuln("GHSA-aaaa-aaaa-aaaa", "CVE-2024-1")
     with pytest.raises(KeyError):
         rank({LIB: [a]}, Enrichment())
+
+
+def test_dev_only_goes_after_production_inside_its_tier_but_never_leaves_it() -> None:
+    tool = Package("npm", "tool", "1.0.0")
+    exploited = vuln("GHSA-1", "CVE-2024-0001", package=tool)
+    likely_dev = vuln("GHSA-2", "CVE-2024-0002", package=tool)
+    likely_prod = vuln("GHSA-3", "CVE-2024-0003")
+    possible = vuln("GHSA-4", "CVE-2024-0004")
+    records = (exploited, likely_dev, likely_prod, possible)
+    signals = enrichment(
+        *records,
+        scores={
+            "CVE-2024-0002": score("CVE-2024-0002", 0.99, epss=0.9),
+            "CVE-2024-0003": score("CVE-2024-0003", 0.91, epss=0.1),
+        },
+        kev={"CVE-2024-0001": kev_entry("CVE-2024-0001")},
+    )
+    vulns = {tool: [exploited, likely_dev], LIB: [likely_prod, possible]}
+    result = rank(vulns, signals, dev_only={tool})
+    assert [f.id for f in result.findings] == ["GHSA-1", "GHSA-3", "GHSA-2", "GHSA-4"]
+    assert [f.tier for f in result.findings] == [Tier.EXPLOITED, Tier.LIKELY, Tier.LIKELY, Tier.POSSIBLE]
+    assert [f.dev_only for f in result.findings] == [True, False, True, False]
+    assert result.findings[0].reasons[-1] == "listed as development only"
+    assert "listed as development only" not in result.findings[1].reasons
+    assert [f.id for f in rank(vulns, signals).findings] == ["GHSA-1", "GHSA-2", "GHSA-3", "GHSA-4"]

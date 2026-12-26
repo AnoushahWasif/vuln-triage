@@ -12,6 +12,7 @@ A scanner run on an old project easily returns hundreds of findings, and sorting
 - Reads `requirements.txt`, `uv.lock`, `poetry.lock`, `package-lock.json`, CycloneDX and SPDX JSON
 - Looks each package up in OSV, then adds EPSS scores and the CISA KEV list by CVE
 - Four tiers: exploited now, likely, possible, no CVE; and the smallest upgrade per package that clears every fixable finding
+- Packages the lockfile lists as development only sort after production ones inside each tier, and say so
 - A short note per finding, from a template or from a local Ollama model. The model's note is checked for invented ids, versions and links, and replaced by the template if it fails. It never changes the order.
 - CLI with table, JSON and SARIF output, build gates (`--fail-on kev`), and an offline mode backed by a SQLite cache
 - A web page served by a small FastAPI app, a GitHub Action that uploads SARIF to code scanning, and a locked-down Docker Compose setup
@@ -172,14 +173,28 @@ What changes compared with sorting by severity alone:
 - **Missing severity hurts a severity sort most.** In Superset, a Werkzeug advisory with no severity but EPSS in the top 6% sorts to the very last row (156) by severity. Here it is in the first nine.
 - **Model notes:** qwen2.5-coder:7b on a laptop CPU wrote notes for the first 10 findings of each project with findings. 42 of 50 passed the check (84%). Five named a version that isn't in the advisory data, and three used markdown. Those eight fell back to the template note, so nothing wrong was shown.
 
-Run it again with `uv run python -m evaluation.run --notes 10`. It took 22 minutes, almost all of it the model notes.
+### Development-only packages
+
+Added on 26 Dec 2026 and measured on the same lockfiles and saved data. The tables above were made before it; the tiers and counts are the same, but the order inside a tier isn't.
+
+| Project | Findings listed as development only | In the first 10 rows, before | After |
+|---|---:|---:|---:|
+| LangChain v0.0.200 | 69 of 599 | 2 | 0 |
+| Bitwarden web v2023.1.0 | 352 of 442 | 10 | 7 |
+| OWASP NodeGoat | 260 of 366 | 7 | 0 |
+
+The other three have none: Superset's `requirements.txt` doesn't say, and the two current projects have no such findings. Bitwarden's first row is still Electron, listed as a dev dependency but part of its desktop app, which is why being on KEV outranks the label.
+
+Run the evaluation again with `uv run python -m evaluation.run --notes 10`. It took 22 minutes, almost all of it the model notes.
 
 ## Limitations
 
 - "Urgent" is this tool's own definition (on KEV, EPSS in the top 10%, or critical with a fix), so the comparison shows how different the two orders are, not that one is right. There's no ground truth for which bug an attacker will use next.
 - Six projects are a small sample, chosen by me. They lean old, because old lockfiles are where findings are.
 - EPSS and KEV only exist for CVEs. Findings with only a GHSA or PYSEC id go in the "No CVE" tier, sorted by severity, whatever their real risk.
-- It doesn't know whether the vulnerable code is reachable, or whether a package is only used in development. A dev-only test helper ranks the same as a server dependency.
+- It doesn't know whether the vulnerable code is reachable.
+- "Listed as development only" is what the lockfile says, not what ships. Projects that bundle their code often list shipped packages as dev dependencies: Playwright's lockfile marks 630 of 644 that way, and Bitwarden's lists Electron. So the label only changes the order inside a tier, never the tier or a `--fail-on` gate.
+- Development packages are recognised in `package-lock.json`, `uv.lock`, `poetry.lock` (not the ones written by Poetry 1.5 to 1.8, which don't record it) and CycloneDX. `requirements.txt` and SPDX files get no label. Anything unclear counts as production, including a group with an unfamiliar name.
 - OSV, EPSS and KEV change daily, so the same lockfile gives different numbers next week.
 - `requirements.txt` lines that aren't pinned to one version are skipped and listed, not guessed.
 - Model notes take about 30 s each on a CPU, so only the first 50 findings of a scan get one. The check catches made-up ids, versions and links, but not a wrong sentence that uses only real facts.

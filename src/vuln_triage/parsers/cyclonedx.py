@@ -10,12 +10,23 @@ from typing import Any
 from vuln_triage.parsers import Package, Parsed, ParseError, load_sbom_json
 from vuln_triage.parsers.purl import to_package
 
+NPM_DEV = "cdx:npm:package:development"  # set by CycloneDX's own npm tool
+
 
 def _label(component: dict[str, Any]) -> str:
     name, version = component.get("name"), component.get("version")
     if not isinstance(name, str) or not name:
         return "a component with no name"
     return f"component {name}@{version}" if isinstance(version, str) and version else f"component {name}"
+
+
+def _dev_only(component: dict[str, Any]) -> bool:
+    if component.get("scope") == "excluded":  # the spec's value for test and other non-runtime use
+        return True
+    properties = component.get("properties")
+    return isinstance(properties, list) and any(
+        isinstance(p, dict) and p.get("name") == NPM_DEV and p.get("value") == "true" for p in properties
+    )
 
 
 def parse(data: bytes) -> Parsed:
@@ -42,7 +53,7 @@ def parse(data: bytes) -> Parsed:
             continue
         package = to_package(purl)
         if isinstance(package, Package):
-            result.add(package)
+            result.add(package, dev_only=_dev_only(component))
         else:
             result.skipped.append(package)
     return result
